@@ -8,9 +8,5 @@ library: false
 dependencies:
   codeql/javascript-all: "*"
   codeql/javascript-queries: "*"
-extensionTargets:
-  codeql/javascript-all: "*"
-dataExtensions:
-  - models/**/*.yml
 authors: BunsDev
 license: MIT
