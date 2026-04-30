@@ -13,6 +13,7 @@ import { writeJsonReport } from '../src/reporters/json-reporter';
 import { buildSarifLog } from '../src/reporters/sarif-reporter';
 import { securitySeverityFromScore, AuditFinding, AuditResult } from '../src/types';
 import * as codeqlUtils from '../src/utils/codeql';
+import { assessGitHubUserRisk, inferGitHubOwnerFromSkill } from '../src/utils/github-risk';
 
 // -------------------------------------------------------------------------
 // Helper factories
@@ -270,6 +271,104 @@ describe('buildSarifLog', () => {
 });
 
 // -------------------------------------------------------------------------
+// GitHub user risk scoring
+// -------------------------------------------------------------------------
+
+describe('GitHub user risk scoring', () => {
+  test('infers GitHub owner from skill metadata', () => {
+    const skillDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-github-'));
+    fs.writeFileSync(
+      path.join(skillDir, 'skill.json'),
+      JSON.stringify({
+        name: 'demo-skill',
+        repository: 'https://github.com/acme/demo-skill',
+      }),
+      'utf-8'
+    );
+
+    expect(inferGitHubOwnerFromSkill(skillDir)).toBe('acme');
+
+    fs.rmSync(skillDir, { recursive: true, force: true });
+  });
+
+  test('uses GitHub Readme Stats reputation to reduce risk for established users', async () => {
+    const skillRepos = Array.from({ length: 32 }, (_, i) => ({
+      name: `skill-${i}`,
+      description: 'clawhub ai skill',
+      topics: ['clawhub', 'skill'],
+      fork: false,
+    }));
+
+    const assessment = await assessGitHubUserRisk({
+      owner: 'trusted-builder',
+      skillThreshold: 20,
+      fetchJson: async (url) => {
+        if (url.includes('/users/trusted-builder/repos')) {
+          return skillRepos;
+        }
+        return {
+          login: 'trusted-builder',
+          type: 'User',
+          created_at: '2017-01-01T00:00:00Z',
+          public_repos: 80,
+          followers: 500,
+        };
+      },
+      fetchText: async (url) => {
+        expect(url).toContain('https://github-readme-stats.vercel.app/api?');
+        expect(url).toContain('username=trusted-builder');
+        return '<svg><title>Trusted Builder GitHub Stats, Rank: A+</title><desc>Total Stars Earned: 4200, Total Commits (last year) : 850, Total PRs: 120, Total Issues: 35, Contributed to (last year): 12</desc></svg>';
+      },
+      now: new Date('2026-01-01T00:00:00Z'),
+    });
+
+    expect(assessment.reputation?.source).toBe('github-readme-stats');
+    expect(assessment.reputation?.rank).toBe('A+');
+    expect(assessment.reputation?.stars).toBe(4200);
+    expect(assessment.reputationAdjustment).toBeLessThan(0);
+    expect(assessment.score).toBeLessThan(70);
+    expect(assessment.level).toBe('medium');
+  });
+
+  test('raises risk when a GitHub user owns many skill-like repositories', async () => {
+    const skillRepos = Array.from({ length: 32 }, (_, i) => ({
+      name: `skill-${i}`,
+      description: 'clawhub ai skill',
+      topics: ['clawhub', 'skill'],
+      fork: false,
+    }));
+
+    const assessment = await assessGitHubUserRisk({
+      owner: 'busy-builder',
+      skillThreshold: 20,
+      readmeStats: false,
+      fetchJson: async (url) => {
+        if (url.includes('/users/busy-builder/repos')) {
+          return skillRepos;
+        }
+        if (url.includes('/users/busy-builder')) {
+          return {
+            login: 'busy-builder',
+            type: 'User',
+            created_at: '2024-01-01T00:00:00Z',
+            public_repos: 80,
+            followers: 3,
+          };
+        }
+        throw new Error(`unexpected URL: ${url}`);
+      },
+      now: new Date('2026-01-01T00:00:00Z'),
+    });
+
+    expect(assessment.owner).toBe('busy-builder');
+    expect(assessment.skillLikeRepositoryCount).toBe(32);
+    expect(assessment.score).toBeGreaterThanOrEqual(70);
+    expect(assessment.level).toBe('high');
+    expect(assessment.factors.map((f) => f.id)).toContain('skill-proliferation');
+  });
+});
+
+// -------------------------------------------------------------------------
 // auditSkill output files
 // -------------------------------------------------------------------------
 
@@ -325,6 +424,46 @@ describe('auditSkill output files', () => {
     expect(output.runs[0].results).toHaveLength(1);
 
     fs.unlinkSync(outputFile);
+  });
+
+  test('adds GitHub risk assessment when enabled', async () => {
+    fs.writeFileSync(
+      path.join(skillDir, 'skill.json'),
+      JSON.stringify({
+        name: 'demo-skill',
+        author: 'octo-owner',
+      }),
+      'utf-8'
+    );
+
+    const result = await auditSkill({
+      skillPath: skillDir,
+      outputFormat: 'json',
+      githubRisk: {
+        enabled: true,
+        skillThreshold: 1,
+        readmeStats: false,
+        fetchJson: async (url) => {
+          if (url.includes('/users/octo-owner/repos')) {
+            return [
+              { name: 'octo-skill', description: 'AI skill', topics: ['skill'], fork: false },
+              { name: 'notes', description: 'not a skill', topics: [], fork: false },
+            ];
+          }
+          return {
+            login: 'octo-owner',
+            type: 'User',
+            created_at: '2020-01-01T00:00:00Z',
+            public_repos: 10,
+            followers: 1,
+          };
+        },
+        now: new Date('2026-01-01T00:00:00Z'),
+      },
+    });
+
+    expect(result.githubRisk?.owner).toBe('octo-owner');
+    expect(result.githubRisk?.skillLikeRepositoryCount).toBe(1);
   });
 
   test('rejects outputFile for console output', async () => {

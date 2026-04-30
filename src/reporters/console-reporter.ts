@@ -80,6 +80,37 @@ export function printConsoleReport(result: AuditResult): void {
   console.log(`       Total    : ${chalk.bold(String(summary.total))}`);
   console.log('');
 
+  if (result.githubRisk) {
+    const risk = result.githubRisk;
+    const riskColor = risk.level === 'critical' || risk.level === 'high'
+      ? chalk.red.bold
+      : risk.level === 'medium'
+        ? chalk.yellow.bold
+        : risk.level === 'unknown'
+          ? chalk.gray
+          : chalk.green.bold;
+
+    console.log(chalk.bold('  GitHub maintainer risk:'));
+    console.log(`    Owner      : ${chalk.cyan(risk.owner)}`);
+    console.log(`    Score      : ${riskColor(`${risk.score}/100 ${risk.level.toUpperCase()}`)}`);
+    console.log(`    Skill repos: ${risk.skillLikeRepositoryCount} (threshold ${risk.skillThreshold})`);
+
+    if (risk.reputation) {
+      const rank = risk.reputation.rank ? `rank ${risk.reputation.rank}` : 'rank unknown';
+      console.log(`    Reputation: ${rank}, trust ${risk.reputation.trustScore}/35 (${risk.reputation.source})`);
+    }
+
+    for (const factor of risk.factors) {
+      console.log(`    • ${factor.label} (+${factor.score}): ${factor.reason}`);
+    }
+
+    for (const warning of risk.warnings ?? []) {
+      console.log(`    ${chalk.gray('warning:')} ${warning}`);
+    }
+
+    console.log('');
+  }
+
   if (passed) {
     console.log(chalk.green.bold('  ✅  Audit PASSED — no critical or high severity issues.'));
   } else {

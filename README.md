@@ -1,7 +1,7 @@
 # clawhub.ai CodeQL Security Audit SDK
 
 [![clawhub.ai CodeQL Security Audit](https://github.com/BunsDev/codeql-sdk/actions/workflows/codeql-audit.yml/badge.svg)](https://github.com/BunsDev/codeql-sdk/actions/workflows/codeql-audit.yml)
-[![npm version](https://img.shields.io/npm/v/@clawhub/codeql-sdk)](https://www.npmjs.com/package/@clawhub/codeql-sdk)
+[![npm version](https://img.shields.io/npm/v/codeql-sdk)](https://www.npmjs.com/package/codeql-sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 A comprehensive **CodeQL-powered static analysis SDK** for security auditing of [clawhub.ai](https://clawhub.ai) AI skills. Detects AI-specific and general security vulnerabilities before they reach production.
@@ -93,10 +93,10 @@ codeql version
 
 ```bash
 # Install the SDK
-npm install @clawhub/codeql-sdk
+npm install codeql-sdk
 
 # Or use globally as a CLI tool
-npm install -g @clawhub/codeql-sdk
+npm install -g codeql-sdk
 ```
 
 ### Audit a skill via CLI
@@ -114,6 +114,12 @@ clawhub-audit audit ./my-skill --format json --output results.json
 # Fail CI on critical/high severity findings
 clawhub-audit audit ./my-skill --fail-on-high
 
+# Add GitHub maintainer risk + github-readme-stats reputation scoring (uses GITHUB_TOKEN when set)
+clawhub-audit audit ./my-skill --github-risk --github-skill-threshold 20
+
+# Override owner inference when skill metadata does not include GitHub repo/author data
+clawhub-audit audit ./my-skill --github-risk --github-owner BunsDev
+
 # Only run specific queries
 clawhub-audit audit ./my-skill --queries clawhub/prompt-injection clawhub/hardcoded-credentials
 
@@ -124,16 +130,26 @@ clawhub-audit parse results.sarif ./my-skill
 ### Use as a library
 
 ```typescript
-import { auditSkill, printConsoleReport, writeSarifReport } from '@clawhub/codeql-sdk';
+import { auditSkill, printConsoleReport, writeSarifReport } from 'codeql-sdk';
 
 const result = await auditSkill({
   skillPath: './my-skill',
   outputFormat: 'sarif',
   outputFile: 'results.sarif',
   minSeverity: 'warning',
+  githubRisk: {
+    enabled: true,
+    skillThreshold: 20,
+    token: process.env.GITHUB_TOKEN,
+    readmeStats: true,
+  },
 });
 
 printConsoleReport(result);
+
+if (result.githubRisk?.level === 'high' || result.githubRisk?.level === 'critical') {
+  console.warn(`Maintainer review priority: ${result.githubRisk.score}/100`);
+}
 
 if (!result.passed) {
   console.error(`Audit failed: ${result.summary.critical} critical, ${result.summary.high} high issues`);
@@ -307,6 +323,22 @@ Runs a full CodeQL security audit on a clawhub.ai skill directory.
 | `minSeverity` | `Severity` | `'note'` | Minimum severity to include |
 | `codeqlFlags` | `string[]` | `[]` | Extra CodeQL CLI flags |
 | `timeoutMs` | `number` | `600000` | Analysis timeout |
+| `githubRisk` | `boolean \| GitHubRiskOptions` | disabled | Enrich with GitHub API maintainer risk scoring |
+
+### GitHub maintainer risk scoring
+
+When `githubRisk` is enabled, the SDK infers a GitHub owner from `skill.json`/`package.json` metadata or uses `githubRisk.owner`, calls the GitHub REST API, calls the public `https://github-readme-stats.vercel.app/api` stats card endpoint for reputation signals, and adds `result.githubRisk`.
+
+The score is a bounded 0–100 review-priority signal, not an accusation. It combines public signals such as:
+
+- skill-like repository count above `skillThreshold` (default `20`)
+- total public repository footprint
+- account age
+- low follower context for active publishers
+- organization ownership
+- github-readme-stats rank and public stats, which can reduce risk for established maintainers
+
+Use `GITHUB_TOKEN` or `githubRisk.token` for better GitHub API rate limits. The public github-readme-stats endpoint is best-effort; failures do not fail the audit and are reported as warnings. Set `githubRisk.readmeStats = false` or pass `--no-github-readme-stats` to disable that enrichment.
 
 ### `parseSarifFile(sarifFilePath, skillPath): AuditResult`
 

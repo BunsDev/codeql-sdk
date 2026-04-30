@@ -8,6 +8,7 @@
 
 export type Severity = 'error' | 'warning' | 'recommendation' | 'note';
 export type SecuritySeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+export type GitHubRiskLevel = 'low' | 'medium' | 'high' | 'critical' | 'unknown';
 
 export function securitySeverityFromScore(score: number): SecuritySeverity {
   if (score >= 9.0) return 'critical';
@@ -52,6 +53,76 @@ export interface AuditFinding {
 // Audit options
 // -------------------------------------------------------------------------
 
+export type GitHubFetchJson = (
+  url: string,
+  headers: Record<string, string>
+) => Promise<unknown>;
+
+export type GitHubFetchText = (
+  url: string,
+  headers: Record<string, string>
+) => Promise<string>;
+
+export interface GitHubReadmeStatsReputation {
+  source: 'github-readme-stats';
+  url: string;
+  rank?: string;
+  stars?: number;
+  commits?: number;
+  pullRequests?: number;
+  issues?: number;
+  contributedTo?: number;
+  trustScore: number;
+}
+
+export interface GitHubRiskOptions {
+  /** Enable/disable GitHub user risk enrichment. */
+  enabled?: boolean;
+  /** Explicit GitHub owner override. If omitted, inferred from skill metadata. */
+  owner?: string;
+  /** GitHub token. Defaults to GITHUB_TOKEN when available. */
+  token?: string;
+  /** GitHub API base URL, useful for tests/GHE. */
+  apiBaseUrl?: string;
+  /** Number of skill-like repositories before risk meaningfully increases. */
+  skillThreshold?: number;
+  /** Max /repos API pages to scan, 100 repos per page. */
+  maxRepoPages?: number;
+  /** Include github-readme-stats reputation signals. Defaults to true. */
+  readmeStats?: boolean;
+  /** github-readme-stats compatible endpoint. */
+  readmeStatsBaseUrl?: string;
+  /** Injectable JSON fetcher for tests or custom HTTP clients. */
+  fetchJson?: GitHubFetchJson;
+  /** Injectable text fetcher for github-readme-stats SVG/tests. */
+  fetchText?: GitHubFetchText;
+  /** Injectable clock for deterministic tests. */
+  now?: Date;
+}
+
+export interface GitHubRiskFactor {
+  id: string;
+  label: string;
+  score: number;
+  reason: string;
+}
+
+export interface GitHubRiskAssessment {
+  owner: string;
+  score: number;
+  level: GitHubRiskLevel;
+  skillThreshold: number;
+  skillLikeRepositoryCount: number;
+  publicRepositoryCount?: number;
+  accountAgeDays?: number;
+  followers?: number;
+  factors: GitHubRiskFactor[];
+  reputation?: GitHubReadmeStatsReputation;
+  reputationAdjustment?: number;
+  warnings?: string[];
+  source?: 'github-api';
+}
+
 export interface AuditOptions {
   /** Path to the skill directory or individual skill file */
   skillPath: string;
@@ -70,6 +141,8 @@ export interface AuditOptions {
   codeqlFlags?: string[];
   /** Timeout for CodeQL analysis in milliseconds (default: 10 minutes) */
   timeoutMs?: number;
+  /** Optional GitHub API maintainer risk enrichment. */
+  githubRisk?: boolean | GitHubRiskOptions;
 }
 
 // -------------------------------------------------------------------------
@@ -96,6 +169,8 @@ export interface AuditResult {
   summary: AuditSummary;
   /** Whether any critical or high severity issues were found */
   passed: boolean;
+  /** Optional GitHub maintainer risk assessment. */
+  githubRisk?: GitHubRiskAssessment;
 }
 
 // -------------------------------------------------------------------------

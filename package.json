@@ -1,11 +1,11 @@
 {
-  "name": "@clawhub/codeql-sdk",
-  "version": "1.0.0",
+  "name": "codeql-sdk",
+  "version": "1.1.0",
   "description": "CodeQL security audit SDK for clawhub.ai AI skills",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
-    "clawhub-audit": "./dist/cli.js"
+    "clawhub-audit": "dist/cli.js"
   },
   "scripts": {
     "build": "tsc",
@@ -59,10 +59,23 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/BunsDev/codeql-sdk.git"
+    "url": "git+https://github.com/BunsDev/codeql-sdk.git"
   },
   "bugs": {
     "url": "https://github.com/BunsDev/codeql-sdk/issues"
   },
-  "homepage": "https://github.com/BunsDev/codeql-sdk#readme"
+  "homepage": "https://github.com/BunsDev/codeql-sdk#readme",
+  "files": [
+    "dist",
+    "lib",
+    "queries",
+    "examples",
+    "codeql-config.yml",
+    "qlpack.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

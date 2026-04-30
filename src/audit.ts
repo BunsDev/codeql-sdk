@@ -25,9 +25,17 @@ import {
 } from './utils/codeql';
 import { writeJsonReport } from './reporters/json-reporter';
 import { writeSarifReport } from './reporters/sarif-reporter';
+import {
+  assessGitHubUserRisk,
+  inferGitHubOwnerFromSkill,
+  normalizeGitHubRiskOptions,
+  shouldAssessGitHubRisk,
+} from './utils/github-risk';
 
-const SDK_VERSION = '1.0.0';
 const SDK_ROOT = path.resolve(__dirname, '..');
+const SDK_VERSION = JSON.parse(
+  fs.readFileSync(path.join(SDK_ROOT, 'package.json'), 'utf-8')
+).version as string;
 
 // -------------------------------------------------------------------------
 // SARIF parsing helpers
@@ -213,6 +221,22 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
       summary,
       passed: summary.critical === 0 && summary.high === 0,
     };
+
+    if (shouldAssessGitHubRisk(options.githubRisk)) {
+      const githubRiskOptions = normalizeGitHubRiskOptions(options.githubRisk);
+      const owner = githubRiskOptions.owner ?? inferGitHubOwnerFromSkill(resolvedSkillPath);
+      result.githubRisk = owner
+        ? await assessGitHubUserRisk({ ...githubRiskOptions, owner })
+        : {
+          owner: 'unknown',
+          score: 0,
+          level: 'unknown',
+          skillThreshold: githubRiskOptions.skillThreshold ?? 20,
+          skillLikeRepositoryCount: 0,
+          factors: [],
+          warnings: ['No GitHub owner could be inferred from skill metadata.'],
+        };
+    }
 
     if (outputFile) {
       fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });

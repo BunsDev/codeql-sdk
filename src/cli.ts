@@ -48,11 +48,17 @@ program
   )
   .option('-q, --queries <queries...>', 'Specific query IDs to run')
   .option('--timeout <ms>', 'Analysis timeout in milliseconds (default: 600000)', '600000')
+  .option('--github-risk', 'Enrich results with GitHub maintainer risk scoring')
+  .option('--github-owner <owner>', 'GitHub owner override for maintainer risk scoring')
+  .option('--github-token <token>', 'GitHub API token (defaults to GITHUB_TOKEN)')
+  .option('--github-skill-threshold <count>', 'Skill-like repository threshold for risk scoring', '20')
+  .option('--no-github-readme-stats', 'Disable github-readme-stats reputation enrichment')
   .option('--fail-on-high', 'Exit with code 1 if any critical/high issues are found')
   .action(async (skillPath: string, opts) => {
     try {
       const machineReadable = opts.format === 'json' || opts.format === 'sarif';
       const logStatus = machineReadable ? console.error : console.log;
+      const githubRiskEnabled = Boolean(opts.githubRisk || opts.githubOwner);
       const options: AuditOptions = {
         skillPath,
         outputFormat: opts.format as 'console' | 'json' | 'sarif',
@@ -60,6 +66,13 @@ program
         minSeverity: opts.minSeverity as Severity,
         queries: opts.queries,
         timeoutMs: parseInt(opts.timeout, 10),
+        githubRisk: githubRiskEnabled ? {
+          enabled: true,
+          owner: opts.githubOwner,
+          token: opts.githubToken,
+          skillThreshold: parseInt(opts.githubSkillThreshold, 10),
+          readmeStats: opts.githubReadmeStats,
+        } : undefined,
       };
 
       logStatus(`\n  🔍  Auditing skill at: ${path.resolve(skillPath)}\n`);

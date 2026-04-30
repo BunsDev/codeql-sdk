@@ -1,5 +1,5 @@
-name: clawhub-security-audit
-version: 1.0.0
+name: bunsdev/codeql-sdk
+version: 1.1.0
 description: >-
   CodeQL query pack for security auditing of clawhub.ai AI skills.
   Detects prompt injection, hardcoded credentials, insecure API usage,
