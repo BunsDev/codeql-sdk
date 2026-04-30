@@ -1,0 +1,19 @@
+{
+  "name": "ai-search-skill-secure",
+  "version": "1.0.0",
+  "description": "Example clawhub.ai skill that performs AI-powered search — security hardened version.",
+  "author": "example",
+  "skill_id": "ai-search-skill-secure-v1",
+  "permissions": ["network"],
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "The search query",
+        "maxLength": 500
+      }
+    },
+    "required": ["query"]
+  }
+}

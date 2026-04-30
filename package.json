@@ -1,0 +1,68 @@
+{
+  "name": "@clawhub/codeql-sdk",
+  "version": "1.0.0",
+  "description": "CodeQL security audit SDK for clawhub.ai AI skills",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "clawhub-audit": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "jest",
+    "test:coverage": "jest --coverage",
+    "lint": "eslint 'src/**/*.ts' --max-warnings 0",
+    "lint:fix": "eslint 'src/**/*.ts' --fix",
+    "audit:example": "node dist/cli.js audit examples/vulnerable-skill",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": [
+    "codeql",
+    "security",
+    "audit",
+    "clawhub",
+    "ai-skills",
+    "static-analysis",
+    "sast"
+  ],
+  "author": "BunsDev",
+  "license": "MIT",
+  "devDependencies": {
+    "@types/jest": "^29.5.12",
+    "@types/node": "^20.14.0",
+    "@typescript-eslint/eslint-plugin": "^7.13.0",
+    "@typescript-eslint/parser": "^7.13.0",
+    "eslint": "^8.57.0",
+    "jest": "^29.7.0",
+    "ts-jest": "^29.1.5",
+    "typescript": "^5.4.5"
+  },
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "commander": "^12.1.0",
+    "ora": "^5.4.1"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "testMatch": [
+      "**/tests/**/*.test.ts"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.ts",
+      "!src/cli.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BunsDev/codeql-sdk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/BunsDev/codeql-sdk/issues"
+  },
+  "homepage": "https://github.com/BunsDev/codeql-sdk#readme"
+}

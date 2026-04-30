@@ -1,0 +1,238 @@
+/**
+ * Core audit runner — orchestrates CodeQL database creation,
+ * analysis, and result parsing for clawhub.ai skill audits.
+ */
+
+import * as fs from 'fs';
+import * as path from 'path';
+import {
+  AuditFinding,
+  AuditOptions,
+  AuditResult,
+  AuditSummary,
+  CodeLocation,
+  Severity,
+  securitySeverityFromScore,
+  SarifLog,
+  SarifResult,
+} from './types';
+import {
+  assertCodeQLVersion,
+  analyzeDatabase,
+  createDatabase,
+  createTempDir,
+  removeTempDir,
+} from './utils/codeql';
+
+const SDK_VERSION = '1.0.0';
+const SDK_ROOT = path.resolve(__dirname, '..');
+
+// -------------------------------------------------------------------------
+// SARIF parsing helpers
+// -------------------------------------------------------------------------
+
+function sarifLevelToSeverity(level: string | undefined): Severity {
+  switch (level) {
+    case 'error': return 'error';
+    case 'warning': return 'warning';
+    case 'note': return 'recommendation';
+    default: return 'note';
+  }
+}
+
+function parseLocation(sarifResult: SarifResult): CodeLocation {
+  const loc = sarifResult.locations[0];
+  const phys = loc?.physicalLocation;
+  const region = phys?.region ?? { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 };
+
+  return {
+    file: phys?.artifactLocation?.uri ?? 'unknown',
+    startLine: region.startLine ?? 1,
+    startColumn: region.startColumn ?? 1,
+    endLine: region.endLine ?? region.startLine ?? 1,
+    endColumn: region.endColumn ?? region.startColumn ?? 1,
+  };
+}
+
+function parseRelatedLocations(sarifResult: SarifResult): CodeLocation[] | undefined {
+  if (!sarifResult.relatedLocations || sarifResult.relatedLocations.length === 0) {
+    return undefined;
+  }
+
+  return sarifResult.relatedLocations.map((rl) => {
+    const phys = rl.physicalLocation;
+    const region = phys?.region ?? { startLine: 1, startColumn: 1, endLine: 1, endColumn: 1 };
+    return {
+      file: phys?.artifactLocation?.uri ?? 'unknown',
+      startLine: region.startLine ?? 1,
+      startColumn: region.startColumn ?? 1,
+      endLine: region.endLine ?? region.startLine ?? 1,
+      endColumn: region.endColumn ?? region.startColumn ?? 1,
+    };
+  });
+}
+
+function parseSarifResults(sarifLog: SarifLog): AuditFinding[] {
+  const findings: AuditFinding[] = [];
+
+  for (const run of sarifLog.runs) {
+    const ruleMap = new Map<string, { name: string; cweIds?: string[]; helpUri?: string }>();
+    for (const rule of run.tool.driver.rules ?? []) {
+      const cweIds = (rule.properties?.tags ?? []).filter((t) => t.startsWith('CWE-'));
+      ruleMap.set(rule.id, {
+        name: rule.shortDescription?.text ?? rule.id,
+        cweIds: cweIds.length > 0 ? cweIds : undefined,
+        helpUri: rule.helpUri,
+      });
+    }
+
+    for (const result of run.results ?? []) {
+      const ruleInfo = ruleMap.get(result.ruleId) ?? { name: result.ruleId };
+      const severityScore = parseFloat(
+        run.tool.driver.rules?.find((r) => r.id === result.ruleId)
+          ?.properties?.['security-severity'] ?? '0'
+      );
+
+      findings.push({
+        ruleId: result.ruleId,
+        ruleName: ruleInfo.name,
+        message: result.message.text,
+        severity: sarifLevelToSeverity(result.level),
+        securitySeverity: securitySeverityFromScore(severityScore),
+        location: parseLocation(result),
+        relatedLocations: parseRelatedLocations(result),
+        cweIds: ruleInfo.cweIds,
+        helpUri: ruleInfo.helpUri,
+      });
+    }
+  }
+
+  return findings;
+}
+
+// -------------------------------------------------------------------------
+// Summary computation
+// -------------------------------------------------------------------------
+
+function computeSummary(findings: AuditFinding[]): AuditSummary {
+  const summary: AuditSummary = { critical: 0, high: 0, medium: 0, low: 0, info: 0, total: 0 };
+  for (const f of findings) {
+    summary[f.securitySeverity]++;
+    summary.total++;
+  }
+  return summary;
+}
+
+// -------------------------------------------------------------------------
+// Severity filter
+// -------------------------------------------------------------------------
+
+const SEVERITY_ORDER: Severity[] = ['error', 'warning', 'recommendation', 'note'];
+
+function severityMeetsMinimum(sev: Severity, min: Severity): boolean {
+  return SEVERITY_ORDER.indexOf(sev) <= SEVERITY_ORDER.indexOf(min);
+}
+
+// -------------------------------------------------------------------------
+// Main audit function
+// -------------------------------------------------------------------------
+
+/**
+ * Runs a full CodeQL security audit on a clawhub.ai skill directory.
+ *
+ * This function:
+ * 1. Creates a CodeQL database from the skill source.
+ * 2. Runs the clawhub-security query suite (or specified queries).
+ * 3. Parses the SARIF output into structured findings.
+ * 4. Returns an AuditResult with all findings and a summary.
+ */
+export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
+  const {
+    skillPath,
+    queries,
+    outputFile,
+    minSeverity = 'note',
+    codeqlFlags = [],
+    timeoutMs = 600_000,
+  } = options;
+
+  const resolvedSkillPath = path.resolve(skillPath);
+
+  if (!fs.existsSync(resolvedSkillPath)) {
+    throw new Error(`Skill path does not exist: ${resolvedSkillPath}`);
+  }
+
+  // Validate CodeQL is installed
+  assertCodeQLVersion();
+
+  const tempDir = createTempDir('clawhub-audit-');
+  const dbPath = path.join(tempDir, 'db');
+  const sarifPath = path.join(tempDir, 'results.sarif');
+
+  try {
+    // Step 1: Create CodeQL database
+    createDatabase(dbPath, {
+      sourcePath: resolvedSkillPath,
+      language: 'javascript',
+      timeoutMs,
+    });
+
+    // Step 2: Analyze the database
+    analyzeDatabase(dbPath, SDK_ROOT, {
+      outputFile: sarifPath,
+      format: 'sarif-latest',
+      queries,
+      additionalFlags: codeqlFlags,
+      timeoutMs,
+    });
+
+    // Step 3: Parse SARIF results
+    if (!fs.existsSync(sarifPath)) {
+      throw new Error('CodeQL analysis produced no output file.');
+    }
+
+    const sarifLog: SarifLog = JSON.parse(fs.readFileSync(sarifPath, 'utf-8'));
+    let findings = parseSarifResults(sarifLog);
+
+    // Step 4: Filter by minimum severity
+    findings = findings.filter((f) => severityMeetsMinimum(f.severity, minSeverity));
+
+    // Step 5: Copy output file if requested
+    if (outputFile) {
+      fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
+      fs.copyFileSync(sarifPath, outputFile);
+    }
+
+    const summary = computeSummary(findings);
+
+    return {
+      skillPath: resolvedSkillPath,
+      timestamp: new Date().toISOString(),
+      sdkVersion: SDK_VERSION,
+      findings,
+      summary,
+      passed: summary.critical === 0 && summary.high === 0,
+    };
+  } finally {
+    removeTempDir(tempDir);
+  }
+}
+
+/**
+ * Quick-audit: parse an existing SARIF file without running CodeQL.
+ * Useful for CI workflows where CodeQL analysis runs separately.
+ */
+export function parseSarifFile(sarifFilePath: string, skillPath: string): AuditResult {
+  const sarifLog: SarifLog = JSON.parse(fs.readFileSync(sarifFilePath, 'utf-8'));
+  const findings = parseSarifResults(sarifLog);
+  const summary = computeSummary(findings);
+
+  return {
+    skillPath: path.resolve(skillPath),
+    timestamp: new Date().toISOString(),
+    sdkVersion: SDK_VERSION,
+    findings,
+    summary,
+    passed: summary.critical === 0 && summary.high === 0,
+  };
+}

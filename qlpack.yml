@@ -1,0 +1,17 @@
+name: clawhub-security-audit
+version: 1.0.0
+description: >-
+  CodeQL query pack for security auditing of clawhub.ai AI skills.
+  Detects prompt injection, hardcoded credentials, insecure API usage,
+  path traversal, command injection, and other AI-skill-specific vulnerabilities.
+library: false
+dependencies:
+  codeql/javascript-all: "*"
+  codeql/javascript-queries: "*"
+extensionTargets:
+  codeql/javascript-all: "*"
+dataExtensions:
+  - models/**/*.yml
+authors:
+  - BunsDev
+license: MIT

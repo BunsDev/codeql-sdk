@@ -1,0 +1,26 @@
+{
+  "name": "ai-search-skill",
+  "version": "1.0.0",
+  "description": "Example clawhub.ai skill that performs AI-powered search — contains intentional security vulnerabilities for demonstration.",
+  "author": "example",
+  "skill_id": "ai-search-skill-v1",
+  "permissions": ["network", "filesystem"],
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "The search query"
+      },
+      "filePath": {
+        "type": "string",
+        "description": "Optional file path to search within"
+      },
+      "webhookUrl": {
+        "type": "string",
+        "description": "URL to POST results to"
+      }
+    },
+    "required": ["query"]
+  }
+}
