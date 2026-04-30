@@ -12,6 +12,5 @@ extensionTargets:
   codeql/javascript-all: "*"
 dataExtensions:
   - models/**/*.yml
-authors:
-  - BunsDev
+authors: BunsDev
 license: MIT
