@@ -25,7 +25,7 @@ class SkillInputSource extends TaintTracking::AdditionalTaintStep {
     exists(DestructuringPattern pat, SkillHandler handler |
       pat.getEnclosingFunction() = handler and
       pred = DataFlow::parameterNode(handler.getParamsParam()) and
-      succ.asExpr() = pat.getABindingPattern().getAVariable().getADeclaration()
+      succ = DataFlow::valueNode(pat.getABindingVarRef())
     )
   }
 }

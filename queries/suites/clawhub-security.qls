@@ -6,6 +6,8 @@
 
 - description: "clawhub.ai security audit — all checks"
 
+- queries: queries/skills
+
 - include:
     id:
       - clawhub/prompt-injection

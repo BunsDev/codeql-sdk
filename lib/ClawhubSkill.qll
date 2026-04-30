@@ -12,32 +12,31 @@ import javascript
 /**
  * A clawhub.ai skill definition — a module that exports a `handler` function.
  */
-class ClawhubSkill extends Module {
+class ClawhubSkill extends TopLevel {
   ClawhubSkill() {
-    // Skill modules export a handler function (ESM or CJS style)
-    exists(ExportDeclaration exp |
-      exp.getEnclosingModule() = this and
-      exp.getExportedName() = "handler"
-    )
-    or
-    exists(AssignExpr assign |
-      assign.getEnclosingModule() = this and
-      assign.getLhs().(PropAccess).getPropertyName() = "exports" and
-      assign.getRhs().(ObjectExpr).hasProperty("handler")
-    )
-    or
-    exists(AssignExpr assign |
-      assign.getEnclosingModule() = this and
-      assign.getLhs().(PropAccess).getBase().toString() = "exports" and
-      assign.getLhs().(PropAccess).getPropertyName() = "handler"
-    )
-    or
-    exists(AssignExpr assign |
-      assign.getEnclosingModule() = this and
-      assign.getLhs().(PropAccess).getBase().toString() = "module.exports" and
-      assign.getLhs().(PropAccess).getPropertyName() = "handler"
+    exists(Module mod |
+      mod = this and
+      exists(getHandlerExportValue(mod))
     )
   }
+
+  /** Gets the CodeQL module corresponding to this skill source file. */
+  Module getModule() { result = this }
+}
+
+/**
+ * Gets a value exported from `module` as `handler`, covering ES modules,
+ * `exports.handler = ...`, `module.exports.handler = ...`, and
+ * `module.exports = { handler }`.
+ */
+private DataFlow::Node getHandlerExportValue(Module mod) {
+  result = mod.getAnExportedValue("handler")
+  or
+  exists(ObjectExpr obj, Property prop |
+    obj = mod.getABulkExportedNode().asExpr() and
+    prop = obj.getPropertyByName("handler") and
+    result = DataFlow::valueNode(prop.getInit())
+  )
 }
 
 /**
@@ -45,19 +44,12 @@ class ClawhubSkill extends Module {
  */
 class SkillHandler extends Function {
   SkillHandler() {
-    exists(ClawhubSkill skill |
-      // Exported as named export
-      exists(ExportDeclaration exp |
-        exp.getEnclosingModule() = skill and
-        exp.getExportedName() = "handler" and
-        exp.getAnExportedDecl().getInit() = this
-      )
-      or
-      // Assigned to module.exports.handler
-      exists(AssignExpr assign |
-        assign.getEnclosingModule() = skill and
-        assign.getLhs().(PropAccess).getPropertyName() = "handler" and
-        assign.getRhs() = this
+    exists(ClawhubSkill skill, DataFlow::Node value |
+      value = getHandlerExportValue(skill.getModule()) and
+      (
+        value = DataFlow::valueNode(this)
+        or
+        value.asExpr().getUnderlyingValue() = this
       )
     )
   }

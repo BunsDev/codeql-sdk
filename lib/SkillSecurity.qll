@@ -43,6 +43,13 @@ class CredentialLiteral extends StringLiteral {
  * A variable or property name that suggests it holds a credential.
  */
 predicate isCredentialName(string name) {
+  (
+    exists(VarDecl decl | name = decl.getName())
+    or
+    exists(PropAccess prop | name = prop.getPropertyName())
+    or
+    exists(DataFlow::PropWrite write | name = write.getPropertyName())
+  ) and
   name.regexpMatch("(?i).*(password|passwd|pwd|secret|token|apikey|api_key|authkey|auth_key|private_key|access_key|credential|credentials|auth_token|bearer|client_secret).*")
 }
 
@@ -53,8 +60,9 @@ predicate isCredentialName(string name) {
 class HardcodedCredentialAssignment extends VarDecl {
   HardcodedCredentialAssignment() {
     isCredentialName(this.getName()) and
-    exists(StringLiteral s |
-      s = this.getInit() and
+    exists(VariableDeclarator vd, StringLiteral s |
+      vd.getBindingPattern() = this and
+      s = vd.getInit() and
       s.getValue() != "" and
       // Exclude obvious placeholders
       not s.getValue().regexpMatch("(?i)(your[_-]?.*|placeholder|changeme|<.*>|\\$\\{.*\\}|xxx+|todo|fixme|example)")
@@ -173,7 +181,7 @@ class SecuritySanitizer extends DataFlow::Node {
  */
 predicate hasAuthCheck(SkillHandler handler) {
   exists(IfStmt ifStmt, Expr condition |
-    ifStmt.getEnclosingFunction() = handler and
+    ifStmt.getContainer().getFunctionBoundary() = handler and
     condition = ifStmt.getCondition() and
     condition.toString().regexpMatch("(?i).*(auth|token|apikey|permission|role|authorized|authenticated).*")
   )
@@ -181,7 +189,7 @@ predicate hasAuthCheck(SkillHandler handler) {
 
 predicate hasRateLimitCheck(SkillHandler handler) {
   exists(IfStmt ifStmt, Expr condition |
-    ifStmt.getEnclosingFunction() = handler and
+    ifStmt.getContainer().getFunctionBoundary() = handler and
     condition = ifStmt.getCondition() and
     condition.toString().regexpMatch("(?i).*(rateLimit|rate_limit|throttle|quota|limit).*")
   )
