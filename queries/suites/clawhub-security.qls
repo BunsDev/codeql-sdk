@@ -1,0 +1,23 @@
+# clawhub-security.qls — Query suite for clawhub.ai skill security audits
+#
+# Run all security queries against a clawhub.ai skill codebase.
+# Usage:
+#   codeql database analyze <db> clawhub-security.qls --format=sarif-latest --output=results.sarif
+
+- description: "clawhub.ai security audit — all checks"
+
+- queries: queries/skills
+
+- include:
+    id:
+      - clawhub/prompt-injection
+      - clawhub/hardcoded-credentials
+      - clawhub/command-injection
+      - clawhub/path-traversal
+      - clawhub/insecure-api-call
+      - clawhub/unsafe-deserialization
+      - clawhub/sensitive-data-exposure
+      - clawhub/missing-input-validation
+      - clawhub/ssrf
+      - clawhub/missing-rate-limit
+      - clawhub/overly-permissive-cors

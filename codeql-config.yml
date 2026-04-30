@@ -1,0 +1,25 @@
+---
+# CodeQL configuration for clawhub.ai skill security audits
+# Usage: codeql database analyze --config-file=codeql-config.yml
+
+name: "clawhub-security-audit"
+
+# Paths to exclude from analysis
+paths-ignore:
+  - "node_modules"
+  - "dist"
+  - "build"
+  - "coverage"
+  - "**/*.test.js"
+  - "**/*.test.ts"
+  - "**/*.spec.js"
+  - "**/*.spec.ts"
+
+# Query suites to run
+queries:
+  - uses: queries/suites/clawhub-security.qls
+
+# Additional query filters
+query-filters:
+  - exclude:
+      problem.severity: recommendation
