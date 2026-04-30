@@ -87,12 +87,13 @@ jobs:
         run: npm run build
 
       - name: Set up CodeQL CLI
-        uses: github/codeql-action/init@v3
-        with:
-          languages: javascript-typescript
+        id: setup-codeql
+        uses: github/codeql-action/setup-codeql@v3
 
       - name: Install CodeQL pack dependencies
-        run: codeql pack install
+        run: '"${CODEQL_PATH}" pack install'
+        env:
+          CODEQL_PATH: ${{ steps.setup-codeql.outputs.codeql-path }}
 
       - name: Run SDK audit
         run: |
@@ -101,6 +102,8 @@ jobs:
             --format sarif \
             --output "results/${{ matrix.skill.name }}.sarif" \
             --min-severity note
+        env:
+          CODEQL_PATH: ${{ steps.setup-codeql.outputs.codeql-path }}
 
       - name: Upload SARIF to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v3
@@ -127,20 +130,22 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up CodeQL CLI
-        uses: github/codeql-action/init@v3
-        with:
-          languages: javascript-typescript
+        id: setup-codeql
+        uses: github/codeql-action/setup-codeql@v3
 
       - name: Install CodeQL pack dependencies
-        run: |
-          codeql pack install
+        run: '"${CODEQL_PATH}" pack install'
+        env:
+          CODEQL_PATH: ${{ steps.setup-codeql.outputs.codeql-path }}
 
       - name: Lint CodeQL queries
         run: |
-          codeql query lint \
+          "${CODEQL_PATH}" query lint \
             --search-path=. \
             queries/skills/ \
             lib/
+        env:
+          CODEQL_PATH: ${{ steps.setup-codeql.outputs.codeql-path }}
 
   # -------------------------------------------------------------------------
   # Job 4: Dependency audit
