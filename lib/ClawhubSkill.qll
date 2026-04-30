@@ -28,7 +28,13 @@ class ClawhubSkill extends Module {
     or
     exists(AssignExpr assign |
       assign.getEnclosingModule() = this and
-      assign.getLhs().(PropAccess).getBase().(PropAccess).getPropertyName() = "exports" and
+      assign.getLhs().(PropAccess).getBase().toString() = "exports" and
+      assign.getLhs().(PropAccess).getPropertyName() = "handler"
+    )
+    or
+    exists(AssignExpr assign |
+      assign.getEnclosingModule() = this and
+      assign.getLhs().(PropAccess).getBase().toString() = "module.exports" and
       assign.getLhs().(PropAccess).getPropertyName() = "handler"
     )
   }

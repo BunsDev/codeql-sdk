@@ -51,6 +51,8 @@ program
   .option('--fail-on-high', 'Exit with code 1 if any critical/high issues are found')
   .action(async (skillPath: string, opts) => {
     try {
+      const machineReadable = opts.format === 'json' || opts.format === 'sarif';
+      const logStatus = machineReadable ? console.error : console.log;
       const options: AuditOptions = {
         skillPath,
         outputFormat: opts.format as 'console' | 'json' | 'sarif',
@@ -60,15 +62,14 @@ program
         timeoutMs: parseInt(opts.timeout, 10),
       };
 
-      console.log(`\n  🔍  Auditing skill at: ${path.resolve(skillPath)}\n`);
+      logStatus(`\n  🔍  Auditing skill at: ${path.resolve(skillPath)}\n`);
 
       const result = await auditSkill(options);
 
       switch (opts.format) {
         case 'json':
           if (opts.output) {
-            writeJsonReport(result, opts.output);
-            console.log(`  ✅  JSON report written to: ${opts.output}`);
+            logStatus(`  ✅  JSON report written to: ${opts.output}`);
           } else {
             console.log(writeJsonReport(result));
           }
@@ -76,8 +77,7 @@ program
 
         case 'sarif':
           if (opts.output) {
-            writeSarifReport(result, opts.output);
-            console.log(`  ✅  SARIF report written to: ${opts.output}`);
+            logStatus(`  ✅  SARIF report written to: ${opts.output}`);
           } else {
             console.log(writeSarifReport(result));
           }

@@ -74,22 +74,33 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Initialize CodeQL
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Set up CodeQL CLI
         uses: github/codeql-action/init@v3
         with:
           languages: javascript-typescript
-          config-file: codeql-config.yml
-          queries: queries/suites/clawhub-security.qls
 
-      - name: Autobuild
-        uses: github/codeql-action/autobuild@v3
+      - name: Install CodeQL pack dependencies
+        run: codeql pack install
 
-      - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@v3
-        with:
-          category: "clawhub-security/${{ matrix.skill.name }}"
-          output: results/${{ matrix.skill.name }}.sarif
-          upload: false  # We handle upload manually below
+      - name: Run SDK audit
+        run: |
+          mkdir -p results
+          node dist/cli.js audit "${{ matrix.skill.path }}" \
+            --format sarif \
+            --output "results/${{ matrix.skill.name }}.sarif" \
+            --min-severity note
 
       - name: Upload SARIF to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v3

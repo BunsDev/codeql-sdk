@@ -7,6 +7,20 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 
+const QUERY_ID_TO_FILE: Record<string, string> = {
+  'clawhub/prompt-injection': 'PromptInjection.ql',
+  'clawhub/hardcoded-credentials': 'HardcodedCredentials.ql',
+  'clawhub/command-injection': 'CommandInjection.ql',
+  'clawhub/path-traversal': 'PathTraversal.ql',
+  'clawhub/insecure-api-call': 'InsecureAPICall.ql',
+  'clawhub/unsafe-deserialization': 'UnsafeDeserialization.ql',
+  'clawhub/sensitive-data-exposure': 'SensitiveDataExposure.ql',
+  'clawhub/missing-input-validation': 'MissingInputValidation.ql',
+  'clawhub/ssrf': 'SSRF.ql',
+  'clawhub/missing-rate-limit': 'MissingRateLimit.ql',
+  'clawhub/overly-permissive-cors': 'OverlyPermissiveCORS.ql',
+};
+
 // -------------------------------------------------------------------------
 // CodeQL CLI detection
 // -------------------------------------------------------------------------
@@ -155,6 +169,24 @@ export interface AnalyzeDatabaseOptions {
   timeoutMs?: number;
 }
 
+export function resolveQuerySpec(sdkRoot: string, query: string): string {
+  const queryFile = QUERY_ID_TO_FILE[query];
+  if (queryFile) {
+    return path.join(sdkRoot, 'queries', 'skills', queryFile);
+  }
+
+  if (query.startsWith('clawhub/')) {
+    const knownIds = Object.keys(QUERY_ID_TO_FILE).sort().join(', ');
+    throw new Error(`Unknown clawhub CodeQL query ID: ${query}. Known query IDs: ${knownIds}`);
+  }
+
+  return query;
+}
+
+export function resolveQuerySpecs(sdkRoot: string, queries: string[]): string[] {
+  return queries.map((query) => resolveQuerySpec(sdkRoot, query));
+}
+
 export function analyzeDatabase(
   dbPath: string,
   sdkRoot: string,
@@ -175,7 +207,7 @@ export function analyzeDatabase(
   if (opts.querySuite) {
     args.push(opts.querySuite);
   } else if (opts.queries && opts.queries.length > 0) {
-    args.push(...opts.queries);
+    args.push(...resolveQuerySpecs(sdkRoot, opts.queries));
   } else {
     // Default: run the full security suite
     args.push(path.join(sdkRoot, 'queries', 'suites', 'clawhub-security.qls'));

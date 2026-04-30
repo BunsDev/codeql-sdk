@@ -23,6 +23,8 @@ import {
   createTempDir,
   removeTempDir,
 } from './utils/codeql';
+import { writeJsonReport } from './reporters/json-reporter';
+import { writeSarifReport } from './reporters/sarif-reporter';
 
 const SDK_VERSION = '1.0.0';
 const SDK_ROOT = path.resolve(__dirname, '..');
@@ -150,6 +152,7 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
   const {
     skillPath,
     queries,
+    outputFormat = 'console',
     outputFile,
     minSeverity = 'note',
     codeqlFlags = [],
@@ -160,6 +163,10 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
 
   if (!fs.existsSync(resolvedSkillPath)) {
     throw new Error(`Skill path does not exist: ${resolvedSkillPath}`);
+  }
+
+  if (outputFile && outputFormat === 'console') {
+    throw new Error('outputFile is only supported with json or sarif output formats.');
   }
 
   // Validate CodeQL is installed
@@ -197,15 +204,8 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
     // Step 4: Filter by minimum severity
     findings = findings.filter((f) => severityMeetsMinimum(f.severity, minSeverity));
 
-    // Step 5: Copy output file if requested
-    if (outputFile) {
-      fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
-      fs.copyFileSync(sarifPath, outputFile);
-    }
-
     const summary = computeSummary(findings);
-
-    return {
+    const result: AuditResult = {
       skillPath: resolvedSkillPath,
       timestamp: new Date().toISOString(),
       sdkVersion: SDK_VERSION,
@@ -213,6 +213,17 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
       summary,
       passed: summary.critical === 0 && summary.high === 0,
     };
+
+    if (outputFile) {
+      fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
+      if (outputFormat === 'json') {
+        writeJsonReport(result, outputFile);
+      } else {
+        writeSarifReport(result, outputFile);
+      }
+    }
+
+    return result;
   } finally {
     removeTempDir(tempDir);
   }

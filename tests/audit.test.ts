@@ -8,10 +8,11 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import { parseSarifFile } from '../src/audit';
+import { auditSkill, parseSarifFile } from '../src/audit';
 import { writeJsonReport } from '../src/reporters/json-reporter';
 import { buildSarifLog } from '../src/reporters/sarif-reporter';
 import { securitySeverityFromScore, AuditFinding, AuditResult } from '../src/types';
+import * as codeqlUtils from '../src/utils/codeql';
 
 // -------------------------------------------------------------------------
 // Helper factories
@@ -56,6 +57,60 @@ function makeAuditResult(findings: AuditFinding[] = []): AuditResult {
   };
 }
 
+function makeSampleSarif(results: unknown[] = [
+  {
+    ruleId: 'clawhub/prompt-injection',
+    level: 'error',
+    message: { text: 'User-controlled input flows into an AI model prompt.' },
+    locations: [
+      {
+        physicalLocation: {
+          artifactLocation: {
+            uri: 'index.js',
+            uriBaseId: '%SRCROOT%',
+          },
+          region: {
+            startLine: 42,
+            startColumn: 5,
+            endLine: 42,
+            endColumn: 80,
+          },
+        },
+      },
+    ],
+  },
+]) {
+  return {
+    $schema:
+      'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
+    version: '2.1.0',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'clawhub-codeql-sdk',
+            version: '1.0.0',
+            informationUri: 'https://github.com/BunsDev/codeql-sdk',
+            rules: [
+              {
+                id: 'clawhub/prompt-injection',
+                name: 'PromptInjection',
+                shortDescription: { text: 'Prompt injection in clawhub.ai skill' },
+                defaultConfiguration: { level: 'error' },
+                properties: {
+                  'security-severity': '9.0',
+                  tags: ['security', 'CWE-077'],
+                },
+              },
+            ],
+          },
+        },
+        results,
+      },
+    ],
+  };
+}
+
 // -------------------------------------------------------------------------
 // securitySeverityFromScore
 // -------------------------------------------------------------------------
@@ -74,6 +129,47 @@ describe('securitySeverityFromScore', () => {
     [0.0, 'info'],
   ])('score %f → %s', (score, expected) => {
     expect(securitySeverityFromScore(score)).toBe(expected);
+  });
+});
+
+// -------------------------------------------------------------------------
+// CodeQL query spec resolution
+// -------------------------------------------------------------------------
+
+describe('resolveQuerySpec', () => {
+  const sdkRoot = path.join(os.tmpdir(), 'clawhub-sdk-root');
+
+  test('maps known clawhub query IDs to query files', () => {
+    expect(codeqlUtils.resolveQuerySpec(sdkRoot, 'clawhub/prompt-injection')).toBe(
+      path.join(sdkRoot, 'queries', 'skills', 'PromptInjection.ql')
+    );
+  });
+
+  test('throws for unknown clawhub query IDs', () => {
+    expect(() => codeqlUtils.resolveQuerySpec(sdkRoot, 'clawhub/not-real')).toThrow(
+      /Unknown clawhub CodeQL query ID: clawhub\/not-real/
+    );
+  });
+
+  test('passes raw query specs through unchanged', () => {
+    expect(codeqlUtils.resolveQuerySpec(sdkRoot, 'queries/skills/PromptInjection.ql')).toBe(
+      'queries/skills/PromptInjection.ql'
+    );
+    expect(codeqlUtils.resolveQuerySpec(sdkRoot, 'codeql/javascript-queries:Security')).toBe(
+      'codeql/javascript-queries:Security'
+    );
+  });
+
+  test('resolves mixed query spec lists', () => {
+    expect(
+      codeqlUtils.resolveQuerySpecs(sdkRoot, [
+        'clawhub/ssrf',
+        'queries/custom.ql',
+      ])
+    ).toEqual([
+      path.join(sdkRoot, 'queries', 'skills', 'SSRF.ql'),
+      'queries/custom.ql',
+    ]);
   });
 });
 
@@ -174,63 +270,81 @@ describe('buildSarifLog', () => {
 });
 
 // -------------------------------------------------------------------------
+// auditSkill output files
+// -------------------------------------------------------------------------
+
+describe('auditSkill output files', () => {
+  let skillDir: string;
+
+  beforeEach(() => {
+    skillDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-'));
+
+    jest.spyOn(codeqlUtils, 'assertCodeQLVersion').mockImplementation(() => undefined);
+    jest.spyOn(codeqlUtils, 'createDatabase').mockImplementation(() => undefined);
+    jest.spyOn(codeqlUtils, 'analyzeDatabase').mockImplementation((_dbPath, _sdkRoot, opts) => {
+      fs.writeFileSync(opts.outputFile, JSON.stringify(makeSampleSarif(), null, 2), 'utf-8');
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    if (fs.existsSync(skillDir)) {
+      fs.rmSync(skillDir, { recursive: true, force: true });
+    }
+  });
+
+  test('writes AuditResult JSON when outputFormat is json', async () => {
+    const outputFile = path.join(os.tmpdir(), `audit-${Date.now()}.json`);
+
+    const result = await auditSkill({
+      skillPath: skillDir,
+      outputFormat: 'json',
+      outputFile,
+    });
+
+    const output = JSON.parse(fs.readFileSync(outputFile, 'utf-8'));
+    expect(output.findings).toHaveLength(1);
+    expect(output.summary.critical).toBe(1);
+    expect(output.skillPath).toBe(result.skillPath);
+
+    fs.unlinkSync(outputFile);
+  });
+
+  test('writes SARIF when outputFormat is sarif', async () => {
+    const outputFile = path.join(os.tmpdir(), `audit-${Date.now()}.sarif`);
+
+    await auditSkill({
+      skillPath: skillDir,
+      outputFormat: 'sarif',
+      outputFile,
+    });
+
+    const output = JSON.parse(fs.readFileSync(outputFile, 'utf-8'));
+    expect(output.version).toBe('2.1.0');
+    expect(output.runs[0].tool.driver.name).toBe('clawhub-codeql-sdk');
+    expect(output.runs[0].results).toHaveLength(1);
+
+    fs.unlinkSync(outputFile);
+  });
+
+  test('rejects outputFile for console output', async () => {
+    await expect(
+      auditSkill({
+        skillPath: skillDir,
+        outputFormat: 'console',
+        outputFile: path.join(os.tmpdir(), `audit-${Date.now()}.txt`),
+      })
+    ).rejects.toThrow(/outputFile is only supported with json or sarif/);
+  });
+});
+
+// -------------------------------------------------------------------------
 // parseSarifFile
 // -------------------------------------------------------------------------
 
 describe('parseSarifFile', () => {
   const tmpFile = path.join(os.tmpdir(), `test-sarif-${Date.now()}.json`);
-
-  const sampleSarif = {
-    $schema:
-      'https://raw.githubusercontent.com/oasis-tcs/sarif-spec/master/Schemata/sarif-schema-2.1.0.json',
-    version: '2.1.0',
-    runs: [
-      {
-        tool: {
-          driver: {
-            name: 'clawhub-codeql-sdk',
-            version: '1.0.0',
-            informationUri: 'https://github.com/BunsDev/codeql-sdk',
-            rules: [
-              {
-                id: 'clawhub/prompt-injection',
-                name: 'PromptInjection',
-                shortDescription: { text: 'Prompt injection in clawhub.ai skill' },
-                defaultConfiguration: { level: 'error' },
-                properties: {
-                  'security-severity': '9.0',
-                  tags: ['security', 'CWE-077'],
-                },
-              },
-            ],
-          },
-        },
-        results: [
-          {
-            ruleId: 'clawhub/prompt-injection',
-            level: 'error',
-            message: { text: 'User-controlled input flows into an AI model prompt.' },
-            locations: [
-              {
-                physicalLocation: {
-                  artifactLocation: {
-                    uri: 'index.js',
-                    uriBaseId: '%SRCROOT%',
-                  },
-                  region: {
-                    startLine: 42,
-                    startColumn: 5,
-                    endLine: 42,
-                    endColumn: 80,
-                  },
-                },
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+  const sampleSarif = makeSampleSarif();
 
   beforeAll(() => {
     fs.writeFileSync(tmpFile, JSON.stringify(sampleSarif, null, 2), 'utf-8');
@@ -259,7 +373,7 @@ describe('parseSarifFile', () => {
   });
 
   test('passes when no findings', () => {
-    const emptySarif = { ...sampleSarif, runs: [{ ...sampleSarif.runs[0], results: [] }] };
+    const emptySarif = makeSampleSarif([]);
     const emptyFile = path.join(os.tmpdir(), `empty-sarif-${Date.now()}.json`);
     fs.writeFileSync(emptyFile, JSON.stringify(emptySarif), 'utf-8');
 
