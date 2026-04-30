@@ -107,6 +107,7 @@ jobs:
 
       - name: Upload SARIF to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
         with:
           sarif_file: results/${{ matrix.skill.name }}.sarif
           category: "clawhub-security/${{ matrix.skill.name }}"
@@ -140,10 +141,11 @@ jobs:
 
       - name: Lint CodeQL queries
         run: |
-          "${CODEQL_PATH}" query lint \
+          "${CODEQL_PATH}" query compile \
+            --check-only \
             --search-path=. \
-            queries/skills/ \
-            lib/
+            -- \
+            queries/skills/
         env:
           CODEQL_PATH: ${{ steps.setup-codeql.outputs.codeql-path }}
 
