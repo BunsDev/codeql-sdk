@@ -124,8 +124,18 @@ export interface GitHubRiskAssessment {
 }
 
 export interface AuditOptions {
-  /** Path to the skill directory or individual skill file */
+  /** Path to a local skill directory/file, a ClawHub ref (clawhub:<slug>), or a CLI-resolvable skill ref. */
   skillPath: string;
+  /** Version/tag to install when auditing a ClawHub-hosted skill ref. */
+  skillVersion?: string;
+  /** ClawHub registry base URL for hosted skill resolution. */
+  clawhubRegistry?: string;
+  /** Local command template for non-ClawHub hosted skills. Supports {skill} and {target}. */
+  sourceCommand?: string;
+  /** Optional command runner hook for tests/custom hosts. */
+  runSkillSourceCommand?: (command: string, args: string[]) => { status: number | null; stdout?: string; stderr?: string };
+  /** Optional shell command runner hook for tests/custom hosts. */
+  runSkillSourceShellCommand?: (command: string) => { status: number | null; stdout?: string; stderr?: string };
   /**
    * Specific query IDs to run.
    * If omitted, all queries in the default suite are run.

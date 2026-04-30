@@ -13,6 +13,7 @@ import { writeJsonReport } from '../src/reporters/json-reporter';
 import { buildSarifLog } from '../src/reporters/sarif-reporter';
 import { securitySeverityFromScore, AuditFinding, AuditResult } from '../src/types';
 import * as codeqlUtils from '../src/utils/codeql';
+import { parseClawHubSkillRef, resolveSkillSource } from '../src/utils/skill-source';
 import { assessGitHubUserRisk, inferGitHubOwnerFromSkill } from '../src/utils/github-risk';
 
 // -------------------------------------------------------------------------
@@ -171,6 +172,82 @@ describe('resolveQuerySpec', () => {
       path.join(sdkRoot, 'queries', 'skills', 'SSRF.ql'),
       'queries/custom.ql',
     ]);
+  });
+});
+
+
+// -------------------------------------------------------------------------
+// Remote / CLI skill source resolution
+// -------------------------------------------------------------------------
+
+describe('remote and CLI skill source resolution', () => {
+  test('parses ClawHub refs and canonical skill URLs', () => {
+    expect(parseClawHubSkillRef('clawhub:demo-skill')).toEqual({ slug: 'demo-skill' });
+    expect(parseClawHubSkillRef('clawhub:demo-skill@1.2.3')).toEqual({
+      slug: 'demo-skill',
+      version: '1.2.3',
+    });
+    expect(parseClawHubSkillRef('https://clawhub.ai/@buns/demo-skill')).toEqual({
+      slug: 'demo-skill',
+    });
+    expect(parseClawHubSkillRef('https://clawhub.ai/api/v1/skills/demo-skill')).toEqual({
+      slug: 'demo-skill',
+    });
+  });
+
+  test('uses the ClawHub CLI to materialize hosted skill refs into a temp workspace', async () => {
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-source-'));
+    const commands: Array<{ command: string; args: string[] }> = [];
+
+    const resolved = await resolveSkillSource('clawhub:demo-skill', tempRoot, {
+      version: '2.0.0',
+      clawhubRegistry: 'https://registry.example.test',
+      runCommand: (command, args) => {
+        commands.push({ command, args });
+        fs.mkdirSync(path.join(tempRoot, 'skills', 'demo-skill'), { recursive: true });
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    });
+
+    expect(resolved.path).toBe(path.join(tempRoot, 'skills', 'demo-skill'));
+    expect(resolved.cleanupRoot).toBe(tempRoot);
+    expect(commands).toEqual([
+      {
+        command: 'clawhub',
+        args: [
+          '--workdir', tempRoot,
+          '--dir', 'skills',
+          '--registry', 'https://registry.example.test',
+          '--no-input',
+          'install', 'demo-skill',
+          '--force',
+          '--version', '2.0.0',
+        ],
+      },
+    ]);
+
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  test('runs an explicit source command template for skills hosted by another CLI', async () => {
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-source-command-'));
+    const commands: string[] = [];
+
+    const resolved = await resolveSkillSource('vendor:skill', tempRoot, {
+      sourceCommand: 'vendor-cli export --skill {skill} --output {target}',
+      runShellCommand: (command) => {
+        commands.push(command);
+        fs.mkdirSync(path.join(tempRoot, 'source'), { recursive: true });
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    });
+
+    expect(resolved.path).toBe(path.join(tempRoot, 'source'));
+    expect(commands).toEqual([
+      `vendor-cli export --skill vendor:skill --output ${path.join(tempRoot, 'source')}`,
+    ]);
+
+    fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 });
 
@@ -424,6 +501,41 @@ describe('auditSkill output files', () => {
     expect(output.runs[0].results).toHaveLength(1);
 
     fs.unlinkSync(outputFile);
+  });
+
+  test('audits a ClawHub-hosted skill ref after materializing it with the CLI', async () => {
+    const tempRoots: string[] = [];
+    const createdDatabases: string[] = [];
+
+    jest.spyOn(codeqlUtils, 'createTempDir').mockImplementation((prefix) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+      tempRoots.push(dir);
+      return dir;
+    });
+    (codeqlUtils.createDatabase as jest.Mock).mockImplementation((_dbPath, opts) => {
+      createdDatabases.push(opts.sourcePath);
+    });
+
+    const result = await auditSkill({
+      skillPath: 'clawhub:demo-skill',
+      skillVersion: '2.0.0',
+      clawhubRegistry: 'https://registry.example.test',
+      runSkillSourceCommand: (command, args) => {
+        expect(command).toBe('clawhub');
+        expect(args).toContain('demo-skill');
+        expect(args).toContain('--version');
+        expect(args).toContain('2.0.0');
+        const workdir = args[args.indexOf('--workdir') + 1]!;
+        fs.mkdirSync(path.join(workdir, 'skills', 'demo-skill'), { recursive: true });
+        return { status: 0, stdout: '', stderr: '' };
+      },
+    });
+
+    expect(result.skillPath).toContain(path.join('source', 'skills', 'demo-skill'));
+    expect(createdDatabases).toEqual([result.skillPath]);
+    for (const tempRoot of tempRoots) {
+      expect(fs.existsSync(tempRoot)).toBe(false);
+    }
   });
 
   test('adds GitHub risk assessment when enabled', async () => {

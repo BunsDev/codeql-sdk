@@ -102,8 +102,18 @@ npm install -g codeql-sdk
 ### Audit a skill via CLI
 
 ```bash
-# Audit a skill directory (prints to console)
+# Audit a local skill directory (prints to console)
 clawhub-audit audit ./my-skill
+
+# Audit a ClawHub-hosted skill (uses the `clawhub` CLI to install into a temp workspace)
+clawhub-audit audit clawhub:my-skill
+clawhub-audit audit clawhub:my-skill --skill-version 1.2.3
+clawhub-audit audit https://clawhub.ai/@owner/my-skill
+
+# Audit a skill from another CLI-accessible host. The command must create {target}
+# or print the resolved skill directory as its final stdout line.
+clawhub-audit audit vendor:my-skill \
+  --source-command 'vendor-cli export --skill {skill} --output {target}'
 
 # Save results as SARIF (for GitHub Code Scanning)
 clawhub-audit audit ./my-skill --format sarif --output results.sarif
@@ -133,10 +143,15 @@ clawhub-audit parse results.sarif ./my-skill
 import { auditSkill, printConsoleReport, writeSarifReport } from 'codeql-sdk';
 
 const result = await auditSkill({
+  // Local path, clawhub:<slug>, clawhub.ai URL, or command-resolvable ref.
   skillPath: './my-skill',
   outputFormat: 'sarif',
   outputFile: 'results.sarif',
   minSeverity: 'warning',
+  // Optional remote source controls:
+  skillVersion: '1.2.3',
+  clawhubRegistry: 'https://clawhub.ai',
+  // sourceCommand: 'vendor-cli export --skill {skill} --output {target}',
   githubRisk: {
     enabled: true,
     skillThreshold: 20,

@@ -10,4 +10,5 @@ export { writeJsonReport } from './reporters/json-reporter';
 export { writeSarifReport, buildSarifLog } from './reporters/sarif-reporter';
 export { printConsoleReport } from './reporters/console-reporter';
 export { assessGitHubUserRisk, inferGitHubOwnerFromSkill } from './utils/github-risk';
+export { parseClawHubSkillRef, resolveSkillSource } from './utils/skill-source';
 export * from './types';

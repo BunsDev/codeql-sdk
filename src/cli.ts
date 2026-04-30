@@ -34,7 +34,7 @@ program
 
 program
   .command('audit <skill-path>')
-  .description('Run a full CodeQL security audit on a clawhub.ai skill directory')
+  .description('Run a full CodeQL security audit on a local, ClawHub-hosted, or CLI-accessible skill')
   .option(
     '-f, --format <format>',
     'Output format: console, json, sarif (default: console)',
@@ -47,6 +47,12 @@ program
     'warning'
   )
   .option('-q, --queries <queries...>', 'Specific query IDs to run')
+  .option('--skill-version <version>', 'Version/tag to install when auditing a hosted ClawHub skill')
+  .option('--clawhub-registry <url>', 'ClawHub registry API base URL for hosted skill resolution')
+  .option(
+    '--source-command <command>',
+    'Command template to materialize a non-local skill; supports {skill} and {target}'
+  )
   .option('--timeout <ms>', 'Analysis timeout in milliseconds (default: 600000)', '600000')
   .option('--github-risk', 'Enrich results with GitHub maintainer risk scoring')
   .option('--github-owner <owner>', 'GitHub owner override for maintainer risk scoring')
@@ -66,6 +72,9 @@ program
         minSeverity: opts.minSeverity as Severity,
         queries: opts.queries,
         timeoutMs: parseInt(opts.timeout, 10),
+        skillVersion: opts.skillVersion,
+        clawhubRegistry: opts.clawhubRegistry,
+        sourceCommand: opts.sourceCommand,
         githubRisk: githubRiskEnabled ? {
           enabled: true,
           owner: opts.githubOwner,
@@ -75,7 +84,7 @@ program
         } : undefined,
       };
 
-      logStatus(`\n  🔍  Auditing skill at: ${path.resolve(skillPath)}\n`);
+      logStatus(`\n  🔍  Auditing skill: ${fs.existsSync(skillPath) ? path.resolve(skillPath) : skillPath}\n`);
 
       const result = await auditSkill(options);
 

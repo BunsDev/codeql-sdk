@@ -23,6 +23,7 @@ import {
   createTempDir,
   removeTempDir,
 } from './utils/codeql';
+import { resolveSkillSource } from './utils/skill-source';
 import { writeJsonReport } from './reporters/json-reporter';
 import { writeSarifReport } from './reporters/sarif-reporter';
 import {
@@ -167,12 +168,6 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
     timeoutMs = 600_000,
   } = options;
 
-  const resolvedSkillPath = path.resolve(skillPath);
-
-  if (!fs.existsSync(resolvedSkillPath)) {
-    throw new Error(`Skill path does not exist: ${resolvedSkillPath}`);
-  }
-
   if (outputFile && outputFormat === 'console') {
     throw new Error('outputFile is only supported with json or sarif output formats.');
   }
@@ -185,6 +180,15 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
   const sarifPath = path.join(tempDir, 'results.sarif');
 
   try {
+    const source = await resolveSkillSource(skillPath, path.join(tempDir, 'source'), {
+      version: options.skillVersion,
+      clawhubRegistry: options.clawhubRegistry,
+      sourceCommand: options.sourceCommand,
+      runCommand: options.runSkillSourceCommand,
+      runShellCommand: options.runSkillSourceShellCommand,
+    });
+    const resolvedSkillPath = source.path;
+
     // Step 1: Create CodeQL database
     createDatabase(dbPath, {
       sourcePath: resolvedSkillPath,
