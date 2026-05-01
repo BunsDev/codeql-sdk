@@ -159,6 +159,18 @@ function createNotApplicableResult(skillPath: string, reason: string): AuditResu
   };
 }
 
+function writeAuditOutput(
+  result: AuditResult,
+  outputFormat: NonNullable<AuditOptions['outputFormat']>,
+  outputFile: string | undefined
+): void {
+  if (!outputFile) return;
+
+  fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
+  const reporter = outputFormat === 'json' ? writeJsonReport : writeSarifReport;
+  reporter(result, outputFile);
+}
+
 // -------------------------------------------------------------------------
 // Main audit function
 // -------------------------------------------------------------------------
@@ -221,14 +233,7 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
         'CodeQL did not detect any analyzable source code for the configured JavaScript database.'
       );
 
-      if (outputFile) {
-        fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
-        if (outputFormat === 'json') {
-          writeJsonReport(result, outputFile);
-        } else if (outputFormat === 'sarif') {
-          writeSarifReport(result, outputFile);
-        }
-      }
+      writeAuditOutput(result, outputFormat, outputFile);
 
       return result;
     }
@@ -280,14 +285,7 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
         };
     }
 
-    if (outputFile) {
-      fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
-      if (outputFormat === 'json') {
-        writeJsonReport(result, outputFile);
-      } else {
-        writeSarifReport(result, outputFile);
-      }
-    }
+    writeAuditOutput(result, outputFormat, outputFile);
 
     return result;
   } finally {

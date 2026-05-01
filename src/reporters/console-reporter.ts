@@ -117,7 +117,7 @@ export function printConsoleReport(result: AuditResult): void {
   }
 
   if (result.status === 'not_applicable') {
-    console.log(chalk.yellow.bold('  ⚪  Audit NOT APPLICABLE — no analyzable source code detected.'));
+    console.log(chalk.yellow.bold('  ⚪  Audit skipped — no analyzable source.'));
   } else if (passed) {
     console.log(chalk.green.bold('  ✅  Audit PASSED — no critical or high severity issues.'));
   } else {
