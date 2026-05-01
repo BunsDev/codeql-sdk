@@ -63,6 +63,9 @@ codeql-sdk/
 │   └── utils/
 │       └── codeql.ts                 # CodeQL CLI utilities
 ├── examples/
+│   ├── demo/                         # Static web demo for ClawHub skill audits
+│   │   ├── index.html
+│   │   └── README.md
 │   ├── vulnerable-skill/             # Example skill with known vulnerabilities
 │   │   ├── skill.json
 │   │   └── index.js
@@ -78,6 +81,14 @@ codeql-sdk/
 ---
 
 ## 🚀 Quick Start
+
+### Interactive web demo
+
+A zero-dependency web demo is included at `examples/demo/index.html`. It generates live CLI, SDK, and `--source-command` snippets for auditing any local, ClawHub-hosted, or CLI-accessible skill reference.
+
+```bash
+open examples/demo/index.html
+```
 
 ### Prerequisites
 

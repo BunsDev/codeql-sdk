@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>codeql-sdk &mdash; ClawHub Skill Auditor Demo</title>
+<style>
+/* ── Reset & base ───────────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d1117;--surface:#161b22;--border:#30363d;
+  --text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;
+  --green:#3fb950;--red:#f85149;--orange:#d29922;--purple:#bc8cff;
+  --grad:linear-gradient(135deg,#58a6ff 0%,#bc8cff 100%);
+  --radius:10px;--mono:'SF Mono',SFMono-Regular,Consolas,'Liberation Mono',Menlo,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+}
+html{font-size:15px;scroll-behavior:smooth}
+body{font-family:var(--sans);background:var(--bg);color:var(--text);line-height:1.6;min-height:100vh}
+
+/* ── Layout ─────────────────────────────────────────────────────── */
+.container{max-width:960px;margin:0 auto;padding:2rem 1.25rem}
+
+/* ── Header ─────────────────────────────────────────────────────── */
+header{text-align:center;padding:3rem 0 2rem}
+header h1{font-size:2.2rem;font-weight:700;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+header p{color:var(--muted);margin-top:.5rem;font-size:1.05rem}
+.badge{display:inline-block;margin-top:.75rem;padding:.25rem .7rem;border-radius:99px;font-size:.75rem;font-weight:600;background:var(--surface);border:1px solid var(--border);color:var(--accent);letter-spacing:.03em}
+
+/* ── Cards ──────────────────────────────────────────────────────── */
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;margin-bottom:1.5rem;transition:border-color .2s}
+.card:hover{border-color:var(--accent)}
+.card h2{font-size:1.15rem;margin-bottom:.75rem;color:var(--accent)}
+.card h3{font-size:.95rem;margin:1rem 0 .5rem;color:var(--purple)}
+
+/* ── Code blocks ────────────────────────────────────────────────── */
+pre{background:#0d1117;border:1px solid var(--border);border-radius:8px;padding:1rem 1.25rem;overflow-x:auto;font-family:var(--mono);font-size:.82rem;line-height:1.7;color:#c9d1d9;position:relative}
+pre .copy-btn{position:absolute;top:.5rem;right:.5rem;background:var(--surface);border:1px solid var(--border);color:var(--muted);border-radius:6px;padding:.2rem .5rem;font-size:.7rem;cursor:pointer;opacity:0;transition:opacity .15s}
+pre:hover .copy-btn{opacity:1}
+pre .copy-btn:hover{color:var(--accent);border-color:var(--accent)}
+code{font-family:var(--mono)}
+.hl-comment{color:#8b949e}.hl-str{color:#a5d6ff}.hl-kw{color:#ff7b72}.hl-fn{color:#d2a8ff}.hl-flag{color:#79c0ff}.hl-val{color:#ffa657}
+
+/* ── Interactive form ───────────────────────────────────────────── */
+.form-group{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end;margin-bottom:1rem}
+label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:.3rem;font-weight:500}
+input,select{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:.55rem .85rem;color:var(--text);font-size:.9rem;font-family:var(--sans);outline:none;transition:border-color .15s}
+input:focus,select:focus{border-color:var(--accent)}
+input{flex:1;min-width:180px}
+select{min-width:130px}
+.chip-row{display:flex;gap:.4rem;flex-wrap:wrap;margin-bottom:.75rem}
+.chip{padding:.25rem .65rem;border-radius:99px;font-size:.75rem;cursor:pointer;border:1px solid var(--border);background:var(--surface);color:var(--muted);transition:all .15s;user-select:none}
+.chip:hover,.chip.active{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.toggle-row{display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:.5rem}
+.toggle{display:flex;align-items:center;gap:.4rem;font-size:.82rem;color:var(--muted);cursor:pointer}
+.toggle input[type=checkbox]{accent-color:var(--accent);width:14px;height:14px}
+
+/* ── Query badge list ───────────────────────────────────────────── */
+.query-list{display:flex;flex-wrap:wrap;gap:.4rem;margin:.5rem 0}
+.q-badge{font-size:.72rem;padding:.2rem .55rem;border-radius:6px;font-family:var(--mono);border:1px solid var(--border);color:var(--muted);background:var(--bg)}
+.q-badge.sev-critical{border-color:var(--red);color:var(--red)}
+.q-badge.sev-high{border-color:var(--orange);color:var(--orange)}
+.q-badge.sev-medium{border-color:#d29922;color:#d29922}
+
+/* ── Tabs ───────────────────────────────────────────────────────── */
+.tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:1rem}
+.tab{padding:.45rem 1rem;font-size:.82rem;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;font-weight:500}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* ── Footer ─────────────────────────────────────────────────────── */
+footer{text-align:center;padding:2rem 0;color:var(--muted);font-size:.8rem}
+footer a{color:var(--accent);text-decoration:none}
+
+/* ── Responsive ─────────────────────────────────────────────────── */
+@media(max-width:640px){
+  header h1{font-size:1.6rem}
+  .form-group{flex-direction:column}
+  input,select{width:100%}
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<!-- ═══════════════════════════════════════════ HEADER ═══════════ -->
+<header>
+  <h1>codeql-sdk</h1>
+  <p>CodeQL security audits for ClawHub AI skills</p>
+  <span class="badge">v1.2.0 &middot; 11 security rules &middot; SARIF 2.1.0</span>
+</header>
+
+<!-- ═══════════════════════════════════════ INTERACTIVE ══════════ -->
+<section class="card" id="playground">
+  <h2>Try It &mdash; Generate Audit Commands</h2>
+  <p style="color:var(--muted);font-size:.85rem;margin-bottom:1rem">
+    Pick or type a ClawHub skill reference and configure options. CLI and SDK snippets update live.
+  </p>
+
+  <!-- Quick-pick chips -->
+  <label>Quick pick a skill</label>
+  <div class="chip-row" id="chips">
+    <span class="chip" data-v="clawhub:code-reviewer">code-reviewer</span>
+    <span class="chip" data-v="clawhub:sql-agent">sql-agent</span>
+    <span class="chip" data-v="clawhub:doc-writer">doc-writer</span>
+    <span class="chip" data-v="clawhub:data-analyst@2.1.0">data-analyst@2.1.0</span>
+    <span class="chip" data-v="https://clawhub.ai/@acme/summarizer">@acme/summarizer</span>
+  </div>
+
+  <!-- Inputs -->
+  <div class="form-group">
+    <div style="flex:2;min-width:200px">
+      <label for="skillRef">Skill reference</label>
+      <input id="skillRef" type="text" placeholder="clawhub:my-skill  or  https://clawhub.ai/@owner/skill" value="clawhub:code-reviewer">
+    </div>
+    <div>
+      <label for="fmt">Format</label>
+      <select id="fmt">
+        <option value="console" selected>console</option>
+        <option value="json">json</option>
+        <option value="sarif">sarif</option>
+      </select>
+    </div>
+    <div>
+      <label for="severity">Min severity</label>
+      <select id="severity">
+        <option value="note">note</option>
+        <option value="recommendation">recommendation</option>
+        <option value="warning" selected>warning</option>
+        <option value="error">error</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="toggle-row">
+    <label class="toggle"><input type="checkbox" id="optGHRisk"> GitHub risk scoring</label>
+    <label class="toggle"><input type="checkbox" id="optFail"> --fail-on-high</label>
+    <label class="toggle"><input type="checkbox" id="optOutput"> Write to file</label>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs" id="tabBar">
+    <span class="tab active" data-tab="cli">CLI</span>
+    <span class="tab" data-tab="sdk">Node SDK</span>
+    <span class="tab" data-tab="source">source-command</span>
+  </div>
+
+  <div class="tab-panel active" id="panel-cli">
+    <pre id="cliSnippet"><button class="copy-btn" onclick="copyBlock('cliSnippet')">copy</button></pre>
+  </div>
+
+  <div class="tab-panel" id="panel-sdk">
+    <pre id="sdkSnippet"><button class="copy-btn" onclick="copyBlock('sdkSnippet')">copy</button></pre>
+  </div>
+
+  <div class="tab-panel" id="panel-source">
+    <pre id="srcSnippet"><button class="copy-btn" onclick="copyBlock('srcSnippet')">copy</button></pre>
+  </div>
+</section>
+
+<!-- ══════════════════════════════════ DETECTION RULES ══════════ -->
+<section class="card">
+  <h2>Security Rules</h2>
+  <p style="color:var(--muted);font-size:.85rem;margin-bottom:.75rem">11 CodeQL queries purpose-built for AI skill attack surfaces.</p>
+  <div class="query-list" id="queryList"></div>
+</section>
+
+<!-- ════════════════════════════════════ CLI EXAMPLES ═══════════ -->
+<section class="card">
+  <h2>CLI Quick-Start</h2>
+
+  <h3>Audit a local skill directory</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-comment"># audit the bundled vulnerable example</span>
+<span class="hl-fn">npx</span> clawhub-audit audit examples/vulnerable-skill</pre>
+
+  <h3>Audit a ClawHub-hosted skill</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-fn">npx</span> clawhub-audit audit <span class="hl-str">clawhub:code-reviewer</span>
+<span class="hl-fn">npx</span> clawhub-audit audit <span class="hl-str">clawhub:sql-agent@1.4.2</span></pre>
+
+  <h3>Output as SARIF (GitHub Code Scanning compatible)</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-fn">npx</span> clawhub-audit audit clawhub:doc-writer \
+  <span class="hl-flag">--format</span> sarif <span class="hl-flag">--output</span> results.sarif</pre>
+
+  <h3>Filter queries &amp; enable GitHub risk</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-fn">npx</span> clawhub-audit audit clawhub:my-skill \
+  <span class="hl-flag">-q</span> clawhub/prompt-injection clawhub/hardcoded-credentials \
+  <span class="hl-flag">--github-risk</span> <span class="hl-flag">--fail-on-high</span></pre>
+
+  <h3>Custom source-command for arbitrary CLI-accessible skills</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-comment"># {skill} and {target} are replaced at runtime</span>
+<span class="hl-fn">npx</span> clawhub-audit audit my-org/my-skill \
+  <span class="hl-flag">--source-command</span> <span class="hl-str">"my-tool fetch {skill} --dest {target}"</span></pre>
+
+  <h3>Parse an existing SARIF file</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-fn">npx</span> clawhub-audit parse results.sarif ./my-skill <span class="hl-flag">--format</span> json</pre>
+</section>
+
+<!-- ════════════════════════════════════ SDK EXAMPLES ═══════════ -->
+<section class="card">
+  <h2>SDK (Programmatic) Usage</h2>
+
+  <h3>Basic audit</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-kw">import</span> { auditSkill, printConsoleReport } <span class="hl-kw">from</span> <span class="hl-str">'codeql-sdk'</span>;
+
+<span class="hl-kw">const</span> result = <span class="hl-kw">await</span> <span class="hl-fn">auditSkill</span>({
+  skillPath: <span class="hl-str">'clawhub:code-reviewer'</span>,
+  outputFormat: <span class="hl-str">'console'</span>,
+});
+
+<span class="hl-fn">printConsoleReport</span>(result);
+console.log(result.passed ? <span class="hl-str">'Passed'</span> : <span class="hl-str">'Issues found'</span>);</pre>
+
+  <h3>SARIF + GitHub risk enrichment</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-kw">import</span> { auditSkill, writeSarifReport } <span class="hl-kw">from</span> <span class="hl-str">'codeql-sdk'</span>;
+
+<span class="hl-kw">const</span> result = <span class="hl-kw">await</span> <span class="hl-fn">auditSkill</span>({
+  skillPath: <span class="hl-str">'clawhub:sql-agent'</span>,
+  skillVersion: <span class="hl-str">'1.4.2'</span>,
+  outputFormat: <span class="hl-str">'sarif'</span>,
+  githubRisk: { enabled: <span class="hl-val">true</span> },
+});
+
+<span class="hl-fn">writeSarifReport</span>(result, <span class="hl-str">'results.sarif'</span>);</pre>
+
+  <h3>Parse existing SARIF</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-kw">import</span> { parseSarifFile, writeJsonReport } <span class="hl-kw">from</span> <span class="hl-str">'codeql-sdk'</span>;
+
+<span class="hl-kw">const</span> result = <span class="hl-fn">parseSarifFile</span>(<span class="hl-str">'results.sarif'</span>, <span class="hl-str">'./my-skill'</span>);
+console.log(<span class="hl-fn">writeJsonReport</span>(result));</pre>
+
+  <h3>Resolve skill sources manually</h3>
+  <pre><button class="copy-btn" onclick="copyEl(this)">copy</button><span class="hl-kw">import</span> { parseClawHubSkillRef, resolveSkillSource } <span class="hl-kw">from</span> <span class="hl-str">'codeql-sdk'</span>;
+
+<span class="hl-comment">// Parse a ref string</span>
+<span class="hl-kw">const</span> ref = <span class="hl-fn">parseClawHubSkillRef</span>(<span class="hl-str">'clawhub:code-reviewer@2.0.0'</span>);
+console.log(ref); <span class="hl-comment">// { slug: 'code-reviewer', version: '2.0.0' }</span>
+
+<span class="hl-comment">// Resolve to a local working directory</span>
+<span class="hl-kw">const</span> source = <span class="hl-kw">await</span> <span class="hl-fn">resolveSkillSource</span>(
+  <span class="hl-str">'clawhub:code-reviewer'</span>, <span class="hl-str">'/tmp/audit'</span>, {}
+);</pre>
+</section>
+
+<!-- ══════════════════════════════════════ FOOTER ═══════════════ -->
+<footer>
+  <a href="https://github.com/BunsDev/codeql-sdk">GitHub</a> &middot;
+  <a href="https://clawhub.ai">clawhub.ai</a> &middot;
+  MIT License
+</footer>
+
+</div><!-- /.container -->
+
+<script>
+/* ── Data ──────────────────────────────────────────────────────── */
+const QUERIES = [
+  { id: 'clawhub/hardcoded-credentials',   sev: 'critical' },
+  { id: 'clawhub/command-injection',       sev: 'critical' },
+  { id: 'clawhub/path-traversal',          sev: 'critical' },
+  { id: 'clawhub/ssrf',                    sev: 'critical' },
+  { id: 'clawhub/prompt-injection',        sev: 'critical' },
+  { id: 'clawhub/unsafe-deserialization',  sev: 'high' },
+  { id: 'clawhub/sensitive-data-exposure', sev: 'high' },
+  { id: 'clawhub/insecure-api-call',       sev: 'high' },
+  { id: 'clawhub/overly-permissive-cors',  sev: 'medium' },
+  { id: 'clawhub/missing-input-validation',sev: 'medium' },
+  { id: 'clawhub/missing-rate-limit',      sev: 'medium' },
+];
+
+/* Render query badges */
+const ql = document.getElementById('queryList');
+QUERIES.forEach(q => {
+  const s = document.createElement('span');
+  s.className = 'q-badge sev-' + q.sev;
+  s.textContent = q.id;
+  ql.appendChild(s);
+});
+
+/* ── Tabs ──────────────────────────────────────────────────────── */
+document.getElementById('tabBar').addEventListener('click', e => {
+  const t = e.target.closest('.tab');
+  if (!t) return;
+  document.querySelectorAll('#tabBar .tab').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('panel-' + t.dataset.tab).classList.add('active');
+});
+
+/* ── Chips ─────────────────────────────────────────────────────── */
+document.getElementById('chips').addEventListener('click', e => {
+  const c = e.target.closest('.chip');
+  if (!c) return;
+  document.querySelectorAll('.chip').forEach(x => x.classList.remove('active'));
+  c.classList.add('active');
+  document.getElementById('skillRef').value = c.dataset.v;
+  render();
+});
+
+/* ── Live render ───────────────────────────────────────────────── */
+const $ref  = document.getElementById('skillRef');
+const $fmt  = document.getElementById('fmt');
+const $sev  = document.getElementById('severity');
+const $ghr  = document.getElementById('optGHRisk');
+const $fail = document.getElementById('optFail');
+const $out  = document.getElementById('optOutput');
+
+[$ref, $fmt, $sev, $ghr, $fail, $out].forEach(el =>
+  el.addEventListener(el.tagName === 'INPUT' && el.type === 'checkbox' ? 'change' : 'input', render)
+);
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') }
+
+function outFile() {
+  const f = $fmt.value;
+  if (f === 'sarif') return 'results.sarif';
+  if (f === 'json')  return 'results.json';
+  return 'results.txt';
+}
+
+function render() {
+  const ref  = $ref.value.trim() || 'clawhub:my-skill';
+  const fmt  = $fmt.value;
+  const sev  = $sev.value;
+  const ghr  = $ghr.checked;
+  const fail = $fail.checked;
+  const out  = $out.checked;
+
+  /* ── CLI ─────────────────────────────────────────────────────── */
+  let cli = `<span class="hl-fn">npx</span> clawhub-audit audit <span class="hl-str">${esc(ref)}</span>`;
+  if (fmt !== 'console') cli += ` \\\n  <span class="hl-flag">--format</span> ${fmt}`;
+  if (out)               cli += ` \\\n  <span class="hl-flag">--output</span> ${outFile()}`;
+  if (sev !== 'warning') cli += ` \\\n  <span class="hl-flag">--min-severity</span> ${sev}`;
+  if (ghr)               cli += ` \\\n  <span class="hl-flag">--github-risk</span>`;
+  if (fail)              cli += ` \\\n  <span class="hl-flag">--fail-on-high</span>`;
+
+  const cliPre = document.getElementById('cliSnippet');
+  cliPre.innerHTML = `<button class="copy-btn" onclick="copyBlock('cliSnippet')">copy</button>` + cli;
+
+  /* ── SDK ─────────────────────────────────────────────────────── */
+  const reporter = fmt === 'sarif' ? 'writeSarifReport' : fmt === 'json' ? 'writeJsonReport' : 'printConsoleReport';
+  const imports  = fmt === 'console' ? `{ auditSkill, printConsoleReport }` :
+                   fmt === 'json'    ? `{ auditSkill, writeJsonReport }`   :
+                                       `{ auditSkill, writeSarifReport }`;
+
+  let opts = `  skillPath: <span class="hl-str">'${esc(ref)}'</span>,\n  outputFormat: <span class="hl-str">'${fmt}'</span>,`;
+  if (sev !== 'warning') opts += `\n  minSeverity: <span class="hl-str">'${sev}'</span>,`;
+  if (ghr)               opts += `\n  githubRisk: { enabled: <span class="hl-val">true</span> },`;
+
+  let sdk = `<span class="hl-kw">import</span> ${imports} <span class="hl-kw">from</span> <span class="hl-str">'codeql-sdk'</span>;\n\n`;
+  sdk += `<span class="hl-kw">const</span> result = <span class="hl-kw">await</span> <span class="hl-fn">auditSkill</span>({\n${opts}\n});\n\n`;
+
+  if (fmt === 'console') {
+    sdk += `<span class="hl-fn">printConsoleReport</span>(result);`;
+  } else if (out) {
+    sdk += `<span class="hl-fn">${reporter}</span>(result, <span class="hl-str">'${outFile()}'</span>);`;
+  } else {
+    sdk += `console.log(<span class="hl-fn">${reporter}</span>(result));`;
+  }
+
+  if (fail) sdk += `\n\n<span class="hl-kw">if</span> (!result.passed) process.exit(<span class="hl-val">1</span>);`;
+
+  const sdkPre = document.getElementById('sdkSnippet');
+  sdkPre.innerHTML = `<button class="copy-btn" onclick="copyBlock('sdkSnippet')">copy</button>` + sdk;
+
+  /* ── source-command ──────────────────────────────────────────── */
+  let src = `<span class="hl-comment"># Use --source-command for skills hosted outside ClawHub.</span>\n`;
+  src += `<span class="hl-comment"># {skill} → the ref you provide;  {target} → temp directory for the source.</span>\n\n`;
+  src += `<span class="hl-fn">npx</span> clawhub-audit audit <span class="hl-str">${esc(ref)}</span> \\\n`;
+  src += `  <span class="hl-flag">--source-command</span> <span class="hl-str">"my-registry pull {skill} --dest {target}"</span>`;
+  if (fmt !== 'console') src += ` \\\n  <span class="hl-flag">--format</span> ${fmt}`;
+  if (out)               src += ` \\\n  <span class="hl-flag">--output</span> ${outFile()}`;
+
+  src += `\n\n<span class="hl-comment"># SDK equivalent:</span>\n`;
+  src += `<span class="hl-kw">await</span> <span class="hl-fn">auditSkill</span>({\n`;
+  src += `  skillPath: <span class="hl-str">'${esc(ref)}'</span>,\n`;
+  src += `  sourceCommand: <span class="hl-str">'my-registry pull {skill} --dest {target}'</span>,\n`;
+  src += `});\n`;
+
+  const srcPre = document.getElementById('srcSnippet');
+  srcPre.innerHTML = `<button class="copy-btn" onclick="copyBlock('srcSnippet')">copy</button>` + src;
+}
+
+/* ── Copy helpers ──────────────────────────────────────────────── */
+function textOf(el) {
+  const clone = el.cloneNode(true);
+  clone.querySelectorAll('.copy-btn').forEach(b => b.remove());
+  return clone.textContent;
+}
+function copyBlock(id) {
+  const el = document.getElementById(id);
+  navigator.clipboard.writeText(textOf(el)).then(() => {
+    const btn = el.querySelector('.copy-btn');
+    btn.textContent = 'copied!';
+    setTimeout(() => btn.textContent = 'copy', 1200);
+  });
+}
+function copyEl(btn) {
+  const pre = btn.closest('pre');
+  navigator.clipboard.writeText(textOf(pre)).then(() => {
+    btn.textContent = 'copied!';
+    setTimeout(() => btn.textContent = 'copy', 1200);
+  });
+}
+
+/* ── Initial render ────────────────────────────────────────────── */
+render();
+</script>
+</body>
+</html>
