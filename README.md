@@ -96,9 +96,14 @@ open examples/demo/index.html
 - **CodeQL CLI** ≥ 2.15.0 ([Download](https://github.com/github/codeql-action/releases))
 
 ```bash
+# macOS/Homebrew
+brew install --cask codeql
+
 # Verify CodeQL is installed
 codeql version
 ```
+
+If CodeQL is installed outside `PATH`, set `CODEQL_PATH=/path/to/codeql`. The SDK is installed separately from the CodeQL CLI; `CodeQL CLI not found` means the runtime dependency is missing, not that the SDK package is absent.
 
 ### Installation
 
@@ -147,6 +152,18 @@ clawhub-audit audit ./my-skill --queries clawhub/prompt-injection clawhub/hardco
 # Parse an existing SARIF file
 clawhub-audit parse results.sarif ./my-skill
 ```
+
+### Markdown-only skills and no-source scans
+
+Some AgentSkills contain only `SKILL.md` plus markdown references and no JavaScript/TypeScript/HTML/YAML source that CodeQL can database-index. In that case CodeQL may report:
+
+```text
+CodeQL did not detect any code written in languages supported by this CodeQL distribution
+```
+
+Treat this as **not applicable**, not as a security pass. The skill can still pass structure/package validation, but the CodeQL SDK gate should be recorded as `not applicable (no analyzable source code detected)`.
+
+When wrapping the SDK in release tooling, write reports outside the skill directory (for example `skills/.scan-reports/<skill-name>/`) so package artifacts do not accidentally include scanner logs or generated `.skill` files.
 
 ### Use as a library
 
@@ -369,6 +386,19 @@ Use `GITHUB_TOKEN` or `githubRisk.token` for better GitHub API rate limits. The 
 ### `parseSarifFile(sarifFilePath, skillPath): AuditResult`
 
 Parses an existing SARIF file without running CodeQL (useful in CI pipelines).
+
+---
+
+## 🚢 Release checklist for skill scanning
+
+Before cutting the next SDK or skill-scanner release:
+
+1. Verify CodeQL CLI is installed and reachable: `codeql version`.
+2. Run `npm run build && npm test` in this repository.
+3. Audit at least one code-bearing example skill and save JSON/SARIF output.
+4. Audit one markdown-only skill and confirm tooling reports `not applicable`, not pass/fail.
+5. Ensure generated reports live outside packaged skill directories, e.g. `skills/.scan-reports/<skill-name>/`.
+6. Package any updated AgentSkills only after deleting/avoiding local scan artifacts inside the skill folder.
 
 ---
 

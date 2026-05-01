@@ -111,7 +111,7 @@ program
           break;
       }
 
-      if (opts.failOnHigh && !result.passed) {
+      if (opts.failOnHigh && result.status !== 'not_applicable' && !result.passed) {
         process.exit(1);
       }
     } catch (err) {

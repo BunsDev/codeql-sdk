@@ -503,6 +503,32 @@ describe('auditSkill output files', () => {
     fs.unlinkSync(outputFile);
   });
 
+  test('returns not_applicable when CodeQL reports no analyzable source', async () => {
+    const outputFile = path.join(os.tmpdir(), `audit-not-applicable-${Date.now()}.json`);
+
+    (codeqlUtils.createDatabase as jest.Mock).mockImplementation(() => {
+      throw new Error('CodeQL database creation failed:\nCodeQL did not detect any code written in languages supported by this CodeQL distribution.');
+    });
+
+    const result = await auditSkill({
+      skillPath: skillDir,
+      outputFormat: 'json',
+      outputFile,
+      githubRisk: false,
+    });
+
+    expect(result.status).toBe('not_applicable');
+    expect(result.notApplicableReason).toMatch(/analyzable source code/i);
+    expect(result.findings).toHaveLength(0);
+    expect(result.passed).toBe(true);
+    expect(codeqlUtils.analyzeDatabase).not.toHaveBeenCalled();
+
+    const output = JSON.parse(fs.readFileSync(outputFile, 'utf-8'));
+    expect(output.status).toBe('not_applicable');
+
+    fs.unlinkSync(outputFile);
+  });
+
   test('audits a ClawHub-hosted skill ref after materializing it with the CLI', async () => {
     const tempRoots: string[] = [];
     const createdDatabases: string[] = [];

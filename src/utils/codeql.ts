@@ -21,6 +21,12 @@ const QUERY_ID_TO_FILE: Record<string, string> = {
   'clawhub/overly-permissive-cors': 'OverlyPermissiveCORS.ql',
 };
 
+
+export function isNoSourceCodeDetectedError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /CodeQL did not detect any code written in languages supported by this CodeQL distribution/i.test(message);
+}
+
 // -------------------------------------------------------------------------
 // CodeQL CLI detection
 // -------------------------------------------------------------------------
