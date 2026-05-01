@@ -168,7 +168,13 @@ export interface AuditSummary {
   total: number;
 }
 
+export type AuditStatus = 'passed' | 'failed' | 'not_applicable';
+
 export interface AuditResult {
+  /** Machine-readable audit status. `not_applicable` means CodeQL ran far enough to determine there was no analyzable source for the configured database. */
+  status?: AuditStatus;
+  /** Optional reason when status is `not_applicable`. */
+  notApplicableReason?: string;
   /** Path that was audited */
   skillPath: string;
   /** ISO timestamp of the audit run */

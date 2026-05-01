@@ -55,7 +55,12 @@ export function printConsoleReport(result: AuditResult): void {
   console.log(`  ${chalk.dim('Timestamp:')}  ${timestamp}`);
   console.log('');
 
-  if (findings.length === 0) {
+  if (result.status === 'not_applicable') {
+    console.log(chalk.yellow.bold('  ⚪  Audit NOT APPLICABLE — no analyzable source code detected.'));
+    if (result.notApplicableReason) {
+      console.log(`     ${chalk.dim(result.notApplicableReason)}`);
+    }
+  } else if (findings.length === 0) {
     console.log(chalk.green.bold('  ✅  No security issues found!'));
   } else {
     console.log(chalk.bold(`  Found ${findings.length} issue(s):`));
@@ -111,7 +116,9 @@ export function printConsoleReport(result: AuditResult): void {
     console.log('');
   }
 
-  if (passed) {
+  if (result.status === 'not_applicable') {
+    console.log(chalk.yellow.bold('  ⚪  Audit skipped — no analyzable source.'));
+  } else if (passed) {
     console.log(chalk.green.bold('  ✅  Audit PASSED — no critical or high severity issues.'));
   } else {
     console.log(chalk.red.bold('  ❌  Audit FAILED — critical or high severity issues found.'));

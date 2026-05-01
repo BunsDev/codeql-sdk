@@ -22,6 +22,7 @@ import {
   createDatabase,
   createTempDir,
   removeTempDir,
+  isNoSourceCodeDetectedError,
 } from './utils/codeql';
 import { resolveSkillSource } from './utils/skill-source';
 import { writeJsonReport } from './reporters/json-reporter';
@@ -144,6 +145,32 @@ function severityMeetsMinimum(sev: Severity, min: Severity): boolean {
   return SEVERITY_ORDER.indexOf(sev) <= SEVERITY_ORDER.indexOf(min);
 }
 
+function createNotApplicableResult(skillPath: string, reason: string): AuditResult {
+  const summary = computeSummary([]);
+  return {
+    skillPath,
+    timestamp: new Date().toISOString(),
+    sdkVersion: SDK_VERSION,
+    findings: [],
+    summary,
+    passed: true,
+    status: 'not_applicable',
+    notApplicableReason: reason,
+  };
+}
+
+function writeAuditOutput(
+  result: AuditResult,
+  outputFormat: NonNullable<AuditOptions['outputFormat']>,
+  outputFile: string | undefined
+): void {
+  if (!outputFile) return;
+
+  fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
+  const reporter = outputFormat === 'json' ? writeJsonReport : writeSarifReport;
+  reporter(result, outputFile);
+}
+
 // -------------------------------------------------------------------------
 // Main audit function
 // -------------------------------------------------------------------------
@@ -190,11 +217,26 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
     const resolvedSkillPath = source.path;
 
     // Step 1: Create CodeQL database
-    createDatabase(dbPath, {
-      sourcePath: resolvedSkillPath,
-      language: 'javascript',
-      timeoutMs,
-    });
+    try {
+      createDatabase(dbPath, {
+        sourcePath: resolvedSkillPath,
+        language: 'javascript',
+        timeoutMs,
+      });
+    } catch (err) {
+      if (!isNoSourceCodeDetectedError(err)) {
+        throw err;
+      }
+
+      const result = createNotApplicableResult(
+        resolvedSkillPath,
+        'CodeQL did not detect any analyzable source code for the configured JavaScript database.'
+      );
+
+      writeAuditOutput(result, outputFormat, outputFile);
+
+      return result;
+    }
 
     // Step 2: Analyze the database
     analyzeDatabase(dbPath, SDK_ROOT, {
@@ -224,6 +266,7 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
       findings,
       summary,
       passed: summary.critical === 0 && summary.high === 0,
+      status: summary.critical === 0 && summary.high === 0 ? 'passed' : 'failed',
     };
 
     if (shouldAssessGitHubRisk(options.githubRisk)) {
@@ -242,14 +285,7 @@ export async function auditSkill(options: AuditOptions): Promise<AuditResult> {
         };
     }
 
-    if (outputFile) {
-      fs.mkdirSync(path.dirname(path.resolve(outputFile)), { recursive: true });
-      if (outputFormat === 'json') {
-        writeJsonReport(result, outputFile);
-      } else {
-        writeSarifReport(result, outputFile);
-      }
-    }
+    writeAuditOutput(result, outputFormat, outputFile);
 
     return result;
   } finally {
